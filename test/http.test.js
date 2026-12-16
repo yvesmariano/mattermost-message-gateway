@@ -1,0 +1,135 @@
+// Starts the API on a free local port with a fake Mattermost client.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { createApiServer } from "../src/http.js";
+import { MattermostError } from "../src/errors.js";
+import { silentLogger as log } from "../src/log.js";
+
+const client = {
+  connected: true,
+  calls: [],
+  async createPost(p) {
+    this.calls.push(["create", p]);
+    if (p.channelId === "forbidden") throw new MattermostError("no permission", 403);
+    if (p.channelId === "broken") throw new Error("Mattermost is down");
+    return { id: "post1", channel_id: p.channelId, message: p.message };
+  },
+  async patchPost(id, p) {
+    this.calls.push(["patch", id, p]);
+    return { id, message: p.message };
+  },
+  async addReaction(postId, emojiName) {
+    this.calls.push(["react", postId, emojiName]);
+    return { post_id: postId, emoji_name: emojiName };
+  },
+  async removeReaction(postId, emojiName) {
+    this.calls.push(["unreact", postId, emojiName]);
+  },
+  typing(channelId, parentId) {
+    this.calls.push(["typing", channelId, parentId]);
+  },
+};
+
+let server;
+let base;
+
+before(async () => {
+  server = createApiServer({ client, apiToken: "secret", log });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(() => server.close());
+
+const auth = { Authorization: "Bearer secret", "Content-Type": "application/json" };
+const req = (path, init = {}) => fetch(base + path, init);
+const json = (method, body, headers = auth) => ({ method, headers, body: JSON.stringify(body) });
+
+test("healthz needs no token and reflects the WebSocket state", async () => {
+  let res = await req("/healthz");
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { status: "ok", websocket: true });
+
+  client.connected = false;
+  res = await req("/healthz");
+  assert.equal(res.status, 503);
+  client.connected = true;
+});
+
+test("rejects a missing or wrong token", async () => {
+  let res = await req("/v1/posts", json("POST", { channel_id: "c1", message: "hi" }, {}));
+  assert.equal(res.status, 401);
+  res = await req("/v1/posts", json("POST", { channel_id: "c1", message: "hi" }, { Authorization: "Bearer x" }));
+  assert.equal(res.status, 401);
+});
+
+test("POST /v1/posts creates the post", async () => {
+  client.calls = [];
+  const res = await req("/v1/posts", json("POST", { channel_id: "c1", message: "hi", root_id: "r1", props: { a: 1 } }));
+  assert.equal(res.status, 201);
+  assert.equal((await res.json()).id, "post1");
+  assert.deepEqual(client.calls, [
+    ["create", { channelId: "c1", message: "hi", rootId: "r1", props: { a: 1 }, fileIds: undefined }],
+  ]);
+});
+
+test("validates the body", async () => {
+  let res = await req("/v1/posts", json("POST", { channel_id: "c1" }));
+  assert.equal(res.status, 400);
+  res = await req("/v1/posts", { method: "POST", headers: auth, body: "not json" });
+  assert.equal(res.status, 400);
+  res = await req("/v1/posts", json("POST", { channel_id: "c1", message: "hi", props: [] }));
+  assert.equal(res.status, 400);
+});
+
+test("passes Mattermost 4xx through and returns 502 for other errors", async () => {
+  let res = await req("/v1/posts", json("POST", { channel_id: "forbidden", message: "hi" }));
+  assert.equal(res.status, 403);
+  res = await req("/v1/posts", json("POST", { channel_id: "broken", message: "hi" }));
+  assert.equal(res.status, 502);
+});
+
+test("PATCH /v1/posts/:id updates the message", async () => {
+  client.calls = [];
+  const res = await req("/v1/posts/abc123", json("PATCH", { message: "part 2" }));
+  assert.equal(res.status, 200);
+  assert.deepEqual(client.calls, [["patch", "abc123", { message: "part 2", props: undefined }]]);
+
+  const empty = await req("/v1/posts/abc123", json("PATCH", {}));
+  assert.equal(empty.status, 400);
+});
+
+test("POST /v1/typing shows typing", async () => {
+  client.calls = [];
+  const res = await req("/v1/typing", json("POST", { channel_id: "c1", parent_id: "r1" }));
+  assert.equal(res.status, 204);
+  assert.deepEqual(client.calls, [["typing", "c1", "r1"]]);
+});
+
+test("unknown route and method", async () => {
+  assert.equal((await req("/nothing", { headers: auth })).status, 404);
+  assert.equal((await req("/v1/posts", { headers: auth })).status, 405);
+});
+
+test("adds and removes reactions", async () => {
+  client.calls = [];
+  let res = await req("/v1/posts/abc123/reactions", json("POST", { emoji_name: ":eyes:" }));
+  assert.equal(res.status, 201);
+  assert.deepEqual(await res.json(), { post_id: "abc123", emoji_name: "eyes" });
+
+  res = await req("/v1/posts/abc123/reactions/%2B1", { method: "DELETE", headers: auth });
+  assert.equal(res.status, 204);
+  assert.deepEqual(client.calls, [
+    ["react", "abc123", "eyes"],
+    ["unreact", "abc123", "+1"],
+  ]);
+});
+
+test("rejects invalid emoji names", async () => {
+  let res = await req("/v1/posts/abc123/reactions", json("POST", { emoji_name: "no spaces" }));
+  assert.equal(res.status, 400);
+  res = await req("/v1/posts/abc123/reactions", json("POST", {}));
+  assert.equal(res.status, 400);
+  res = await req("/v1/posts/abc123/reactions/%E0%A4%A", { method: "DELETE", headers: auth });
+  assert.equal(res.status, 400);
+});

@@ -1,0 +1,30 @@
+{
+  "name": "mattermost-message-gateway",
+  "version": "0.1.0",
+  "description": "Gateway that receives Mattermost messages over WebSocket and delivers them to any HTTP webhook",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --env-file=.env src/index.js",
+    "test": "node --test test/*.test.js",
+    "test:e2e": "node --test e2e/*.test.js",
+    "test:all": "npm test && npm run test:e2e",
+    "example:echo": "node examples/echo-receiver.js",
+    "example:stream": "node examples/streaming-receiver.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "license": "MIT",
+  "keywords": [
+    "mattermost",
+    "webhook",
+    "gateway",
+    "chatbot",
+    "websocket"
+  ]
+}

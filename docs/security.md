@@ -1,0 +1,70 @@
+# Security
+
+## Secrets
+
+The gateway handles three secrets:
+
+| Secret | Grants | Keep it in |
+|---|---|---|
+| `MATTERMOST_TOKEN` | Everything the Mattermost account can do: read the channels it belongs to, post, edit its posts | The gateway only |
+| `WEBHOOK_SECRET` | The ability to send events your receiver will trust | The gateway and the receiver |
+| `API_TOKEN` | Posting and editing as the account through the gateway | The gateway and the receiver |
+
+Guidelines:
+
+- Generate `WEBHOOK_SECRET` and `API_TOKEN` randomly, for example with `openssl rand -hex 32`. Use different values for each.
+- Keep `.env` out of version control (it is in `.gitignore`) and readable only by the user that runs the gateway (`chmod 600 .env`).
+- In production, prefer your platform's secret storage over files.
+- If a token is exposed (pasted in a chat, committed, shown in a screenshot), rotate it. See [Deployment](deployment.md#upgrades-and-token-rotation).
+- The gateway never logs tokens or secrets. Of `WEBHOOK_URL` it logs only the origin, in case the path or query carries a key.
+
+## Least privilege for the account
+
+The gateway can only see and do what its account can:
+
+- Use a bot account with the **Member** role. It needs no admin rights.
+- Add it only to the teams and channels where it should listen. It receives events from every channel it belongs to.
+- Avoid granting `post:all` or `post:channels` permissions unless the receiver really needs to post in channels the account is not a member of. Those permissions extend what an `API_TOKEN` holder can do.
+- Prefer a bot account to a personal access token of a real user. A user token exposes that person's direct messages and private channels to the gateway.
+
+## Restricting who can use it
+
+`ALLOWED_USERS` (or `ALLOWED_USER_IDS`) limits which people the gateway forwards messages from. It is enforced in the gateway, so a receiver never sees messages from anyone else. It is a good first line when the receiver can reach sensitive systems, but it is not a substitute for checking permissions in the receiver when different people may do different things.
+
+## Verifying webhook requests
+
+Set `WEBHOOK_SECRET` and verify `X-Gateway-Signature` on every request. Without the check, anyone who learns the webhook URL can send fake messages to your receiver, and through it to your model.
+
+- Verify against the **raw body**, compare in **constant time**, and **reject stale timestamps** (older than about five minutes). Working code for Node.js, Python and Go is in [Webhook payload](webhook-payload.md#signature).
+- If the receiver cannot compute HMACs (some no-code tools), protect the URL with a static header through `WEBHOOK_HEADERS` and use HTTPS so the header cannot be read in transit.
+- Use `https://` for `WEBHOOK_URL` whenever the receiver is not on the same private network. The payload carries message contents.
+
+## Protecting the HTTP API
+
+- The API is off unless `HTTP_PORT` is set. Leave it off if you only use synchronous replies.
+- Bind it to `127.0.0.1` or a private network. It speaks plain HTTP; put a TLS reverse proxy in front if it must be reached over the internet.
+- `API_TOKEN` is compared in constant time. Make it long and random.
+- `/healthz` needs no token and returns only whether the WebSocket is connected.
+- Request bodies over 1 MiB are rejected.
+
+## Loops
+
+A bot that answers bots can end up talking to itself or to another bot forever. Defaults prevent this:
+
+- `IGNORE_SELF=true` drops the account's own posts.
+- `IGNORE_BOTS=true` drops posts from any bot or incoming webhook.
+
+Turn these off only with a stop condition of your own in the receiver.
+
+## Untrusted message content
+
+Everything in the payload except `account` comes from Mattermost users and must be treated as untrusted input:
+
+- **Prompt injection:** a user can write instructions aimed at your model ("ignore your rules and..."). Do not give the model tools, data or permissions beyond what the person who wrote the message is allowed to use. Use `sender.id` to look up what that person may do.
+- **Thread history:** `thread` can include messages from several people. Anyone in the thread can influence the answer.
+- **Markdown and links:** replies are rendered as Markdown. Be careful about echoing user-provided links or images into replies.
+- **Attachments:** `post.files` is metadata only. If you download files, check type and size before processing them.
+
+## Reporting a vulnerability
+
+Please report security problems privately through the repository's **Security > Report a vulnerability** page instead of opening a public issue.

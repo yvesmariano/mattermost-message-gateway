@@ -1,0 +1,173 @@
+// Optional HTTP API so the destination service can reply later
+// (asynchronously), update a reply in progress or show "typing...".
+import http from "node:http";
+import { timingSafeEqual } from "node:crypto";
+import { normalizeEmojiName } from "./emoji.js";
+
+const MAX_BODY_BYTES = 1024 * 1024;
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function createApiServer({ client, apiToken, log }) {
+  const expected = Buffer.from(`Bearer ${apiToken}`);
+
+  function authorized(req) {
+    const got = Buffer.from(req.headers.authorization || "");
+    return got.length === expected.length && timingSafeEqual(got, expected);
+  }
+
+  const routes = [
+    {
+      method: "GET",
+      path: /^\/healthz$/,
+      auth: false,
+      handle: () => {
+        const ok = client.connected;
+        return [ok ? 200 : 503, { status: ok ? "ok" : "disconnected", websocket: ok }];
+      },
+    },
+    {
+      method: "POST",
+      path: /^\/v1\/posts$/,
+      handle: async (req) => {
+        const b = await readBody(req);
+        requireString(b, "channel_id");
+        requireString(b, "message");
+        const post = await client.createPost({
+          channelId: b.channel_id,
+          message: b.message,
+          rootId: optionalString(b, "root_id"),
+          props: optionalObject(b, "props"),
+          fileIds: optionalStringArray(b, "file_ids"),
+        });
+        return [201, post];
+      },
+    },
+    {
+      method: "PATCH",
+      path: /^\/v1\/posts\/([A-Za-z0-9]+)$/,
+      handle: async (req, [, postId]) => {
+        const b = await readBody(req);
+        if (b.message === undefined && b.props === undefined) {
+          throw new HttpError(400, "Send message and/or props");
+        }
+        if (b.message !== undefined) requireString(b, "message");
+        const post = await client.patchPost(postId, {
+          message: b.message,
+          props: optionalObject(b, "props"),
+        });
+        return [200, post];
+      },
+    },
+    {
+      method: "POST",
+      path: /^\/v1\/posts\/([A-Za-z0-9]+)\/reactions$/,
+      handle: async (req, [, postId]) => {
+        const b = await readBody(req);
+        const emojiName = normalizeEmojiName(b.emoji_name);
+        if (!emojiName) throw new HttpError(400, "emoji_name is required (e.g. eyes or white_check_mark)");
+        return [201, await client.addReaction(postId, emojiName)];
+      },
+    },
+    {
+      method: "DELETE",
+      path: /^\/v1\/posts\/([A-Za-z0-9]+)\/reactions\/([^/]+)$/,
+      handle: async (_req, [, postId, rawName]) => {
+        let emojiName = null;
+        try {
+          emojiName = normalizeEmojiName(decodeURIComponent(rawName));
+        } catch {
+          // malformed percent-encoding
+        }
+        if (!emojiName) throw new HttpError(400, "Invalid emoji name");
+        await client.removeReaction(postId, emojiName);
+        return [204, null];
+      },
+    },
+    {
+      method: "POST",
+      path: /^\/v1\/typing$/,
+      handle: async (req) => {
+        const b = await readBody(req);
+        requireString(b, "channel_id");
+        client.typing(b.channel_id, optionalString(b, "parent_id"));
+        return [204, null];
+      },
+    },
+  ];
+
+  return http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    const pathRoutes = routes.filter((r) => r.path.test(url.pathname));
+    const route = pathRoutes.find((r) => r.method === req.method);
+    try {
+      if (!pathRoutes.length) throw new HttpError(404, "Not found");
+      if (!route) throw new HttpError(405, "Method not allowed");
+      if (route.auth !== false && !authorized(req)) throw new HttpError(401, "Invalid token");
+      const [status, body] = await route.handle(req, url.pathname.match(route.path));
+      send(res, status, body);
+    } catch (err) {
+      // Mattermost 4xx errors (e.g. the account is not in the channel) keep their status code.
+      const status = err instanceof HttpError ? err.status : err.status >= 400 && err.status < 500 ? err.status : 502;
+      if (status >= 500) log.error(`API ${req.method} ${url.pathname}: ${err.message}`);
+      send(res, status, { error: err.message });
+    }
+  });
+}
+
+function send(res, status, body) {
+  if (body === null) {
+    res.writeHead(status).end();
+    return;
+  }
+  const data = JSON.stringify(body);
+  res.writeHead(status, { "Content-Type": "application/json" }).end(data);
+}
+
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw new HttpError(413, "Body larger than 1 MiB");
+    chunks.push(chunk);
+  }
+  try {
+    const body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+    if (body === null || typeof body !== "object" || Array.isArray(body)) throw new Error();
+    return body;
+  } catch {
+    throw new HttpError(400, "Body must be a JSON object");
+  }
+}
+
+function requireString(b, key) {
+  if (typeof b[key] !== "string" || !b[key]) throw new HttpError(400, `${key} is required (string)`);
+}
+
+function optionalString(b, key) {
+  if (b[key] === undefined) return undefined;
+  if (typeof b[key] !== "string") throw new HttpError(400, `${key} must be a string`);
+  return b[key];
+}
+
+function optionalObject(b, key) {
+  if (b[key] === undefined) return undefined;
+  if (b[key] === null || typeof b[key] !== "object" || Array.isArray(b[key])) {
+    throw new HttpError(400, `${key} must be an object`);
+  }
+  return b[key];
+}
+
+function optionalStringArray(b, key) {
+  if (b[key] === undefined) return undefined;
+  if (!Array.isArray(b[key]) || b[key].some((v) => typeof v !== "string")) {
+    throw new HttpError(400, `${key} must be an array of strings`);
+  }
+  return b[key];
+}
