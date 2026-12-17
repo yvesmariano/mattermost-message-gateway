@@ -57,7 +57,7 @@ See [Webhook payload](webhook-payload.md#delivery-and-retries) for what is retri
 | `ALLOWED_USER_IDS` | everyone | Same, by user id. Combined with `ALLOWED_USERS`. Ids keep working if a user changes username. |
 | `IGNORED_USER_IDS` | — | Never forward posts by these users |
 | `FOLLOW_THREADS` | `true` | Once the account is mentioned in a thread, or posts in it, every later reply in that thread is forwarded without a mention (`reason: "thread"`). Applies to `TRIGGER=mention` and `mention_or_direct`. |
-| `INCLUDE_THREAD` | `false` | Adds the thread history as `thread` to the payload. Costs one extra REST call per reply in a thread. |
+| `INCLUDE_THREAD` | `replies` | Adds the thread history as `thread` to the payload. `replies`: only when the post is inside an existing thread, so a mention in a conversation already under way brings the whole conversation. `true`: every post (a top-level post gets a `thread` holding only itself). `false`: never. Costs one extra REST call per reply in a thread. |
 | `THREAD_MAX_POSTS` | `50` | Keeps only the most recent posts of the thread (minimum 1) |
 
 ### TRIGGER values
@@ -108,7 +108,6 @@ MATTERMOST_URL=https://chat.example.com
 MATTERMOST_TOKEN=...
 WEBHOOK_URL=https://assistant.internal/webhook
 WEBHOOK_SECRET=...
-INCLUDE_THREAD=true
 ERROR_REPLY=Sorry, I can't answer right now. Please try again in a moment.
 ```
 
@@ -121,7 +120,6 @@ WEBHOOK_URL=https://assistant.internal/webhook
 WEBHOOK_TIMEOUT_MS=5000
 REPLY_FROM_RESPONSE=false
 TYPING_INDICATOR=false
-INCLUDE_THREAD=true
 HTTP_PORT=8080
 API_TOKEN=...
 ACK_REACTION=eyes

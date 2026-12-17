@@ -84,7 +84,7 @@ Every payload starts with the same fields:
 | `channel.team_id` | string | Team id, `""` for direct and group messages |
 | `sender.username` | string | Author username, without the `@` |
 | `reply` | object | Where a reply belongs, with `REPLY_IN_THREAD` already applied. Send it as-is to `POST /v1/posts`. |
-| `thread` | object[] | Only with `INCLUDE_THREAD=true`. The thread in chronological order, at most `THREAD_MAX_POSTS` posts, ending with the current post. `is_self` marks posts by the gateway's account. For a post that is not in a thread, it holds only that post. Empty if loading the thread failed. |
+| `thread` | object[] | Present when the post is inside an existing thread (`INCLUDE_THREAD=replies`, the default), on every post with `INCLUDE_THREAD=true`, never with `false`. The thread in chronological order, at most `THREAD_MAX_POSTS` posts, ending with the current post. `is_self` marks posts by the gateway's account. For a post that is not in a thread, it holds only that post. Empty if loading the thread failed. |
 
 Fields your receiver does not recognize should be ignored: new ones may be added in later releases.
 

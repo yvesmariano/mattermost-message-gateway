@@ -175,7 +175,7 @@ export function createGateway({ client, me, webhook, config, log }) {
       reply: { channel_id: post.channel_id, root_id: replyRootId },
     };
 
-    if (config.includeThread) {
+    if (config.includeThread === "always" || (config.includeThread === "replies" && post.root_id)) {
       try {
         payload.thread = await loadThread(post, threadId);
       } catch (err) {

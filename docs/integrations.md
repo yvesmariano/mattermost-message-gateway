@@ -79,7 +79,7 @@ async def webhook(request: Request):
     return {"text": generate_reply(event)}
 ```
 
-Set `INCLUDE_THREAD=true` in the gateway if `generate_reply` needs the conversation.
+For replies inside a thread, the payload already carries the conversation in `thread` (`INCLUDE_THREAD=replies`, the default). Set `INCLUDE_THREAD=true` to get it for top-level posts too.
 
 ## Python, asynchronous
 

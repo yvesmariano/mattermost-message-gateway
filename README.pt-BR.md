@@ -78,7 +78,7 @@ Para mensagens (`event: "posted"`):
 | `channel.type` | `O` público, `P` privado, `D` direta, `G` grupo |
 | `post.files` | Metadados dos anexos (id, nome, tipo, tamanho). O conteúdo não é enviado. |
 | `reply` | Onde responder, já com `REPLY_IN_THREAD` aplicado. Basta repassar para `POST /v1/posts`. |
-| `thread` | Histórico da thread, só com `INCLUDE_THREAD=true` (últimos `THREAD_MAX_POSTS`) |
+| `thread` | Histórico da thread (últimos `THREAD_MAX_POSTS`). Por padrão vem quando o post é resposta numa thread existente; com `INCLUDE_THREAD=true`, em todo post |
 
 Outros eventos listados em `FORWARD_EVENTS` (ex.: `reaction_added`, `post_edited`) chegam como o Mattermost os envia, sem filtros:
 
@@ -200,7 +200,7 @@ Com a resposta assíncrona, deixe o webhook responder rápido (`202`) e use `TYP
 | `ALLOWED_USER_IDS` | todos | O mesmo, por id. Soma com `ALLOWED_USERS`. |
 | `IGNORED_USER_IDS` | — | Usuários cujas mensagens nunca seguem |
 | `FOLLOW_THREADS` | `true` | Depois de mencionado numa thread (ou de postar nela), responde às mensagens seguintes da thread sem precisar de nova menção |
-| `INCLUDE_THREAD` | `false` | Envia o histórico da thread em `thread` |
+| `INCLUDE_THREAD` | `replies` | Envia o histórico da thread em `thread`. `replies`: só para posts dentro de uma thread existente (uma menção no meio da conversa leva a conversa toda). `true`: em todo post. `false`: nunca. |
 | `THREAD_MAX_POSTS` | `50` | Quantos posts da thread, no máximo |
 | `REPLY_FROM_RESPONSE` | `true` | Publica o `text` devolvido pelo webhook |
 | `REPLY_IN_THREAD` | `true` | Respostas na thread da mensagem (senão, no canal) |

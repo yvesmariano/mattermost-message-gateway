@@ -4,6 +4,8 @@ import { normalizeEmojiName } from "./emoji.js";
 // loadConfig takes the environment as a parameter so it can be tested.
 
 export const TRIGGERS = ["mention", "direct", "mention_or_direct", "all"];
+// INCLUDE_THREAD: "always" (also accepts true), "replies" or "never" (also accepts false).
+const INCLUDE_THREAD_VALUES = ["always", "replies", "never"];
 const LOG_LEVELS = ["debug", "info", "warn", "error"];
 
 export function loadConfig(env = process.env) {
@@ -72,6 +74,16 @@ export function loadConfig(env = process.env) {
       return u;
     });
 
+  const includeThread = () => {
+    const v = get("INCLUDE_THREAD")?.toLowerCase();
+    if (v === undefined) return "replies";
+    if (["1", "true", "yes", "on"].includes(v)) return "always";
+    if (["0", "false", "no", "off"].includes(v)) return "never";
+    if (INCLUDE_THREAD_VALUES.includes(v)) return v;
+    errors.push(`INCLUDE_THREAD must be true, replies or false (got: ${v})`);
+    return "replies";
+  };
+
   const headers = () => {
     const v = get("WEBHOOK_HEADERS");
     if (!v) return {};
@@ -125,7 +137,9 @@ export function loadConfig(env = process.env) {
     allowedUserIds: list("ALLOWED_USER_IDS"),
     // Keep forwarding replies in threads where the account was mentioned or posted.
     followThreads: bool("FOLLOW_THREADS", true),
-    includeThread: bool("INCLUDE_THREAD", false),
+    // Thread history in the payload: "always", "replies" (only for posts
+    // inside an existing thread) or "never".
+    includeThread: includeThread(),
     threadMaxPosts: int("THREAD_MAX_POSTS", 50, { min: 1 }),
 
     // Synchronous reply (webhook response body)

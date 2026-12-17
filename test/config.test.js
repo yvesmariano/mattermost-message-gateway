@@ -17,7 +17,7 @@ test("applies defaults", () => {
   assert.equal(c.webhookTimeoutMs, 30000);
   assert.equal(c.webhookMaxRetries, 3);
   assert.equal(c.replyFromResponse, true);
-  assert.equal(c.includeThread, false);
+  assert.equal(c.includeThread, "replies");
   assert.equal(c.httpPort, null);
   assert.equal(c.ackReaction, null);
   assert.equal(c.followThreads, true);
@@ -48,9 +48,18 @@ test("parses lists, numbers, booleans and headers", () => {
   assert.deepEqual(c.forwardEvents, ["posted", "reaction_added"]);
   assert.deepEqual(c.allowedChannelIds, ["a", "b"]);
   assert.equal(c.webhookMaxRetries, 0);
-  assert.equal(c.includeThread, true);
+  assert.equal(c.includeThread, "always");
   assert.deepEqual(c.webhookHeaders, { Authorization: "Bearer x" });
   assert.equal(c.httpPort, 8080);
+});
+
+test("INCLUDE_THREAD accepts true, replies and false", () => {
+  assert.equal(loadConfig({ ...base, INCLUDE_THREAD: "true" }).includeThread, "always");
+  assert.equal(loadConfig({ ...base, INCLUDE_THREAD: "always" }).includeThread, "always");
+  assert.equal(loadConfig({ ...base, INCLUDE_THREAD: "Replies" }).includeThread, "replies");
+  assert.equal(loadConfig({ ...base, INCLUDE_THREAD: "false" }).includeThread, "never");
+  assert.equal(loadConfig({ ...base, INCLUDE_THREAD: "never" }).includeThread, "never");
+  assert.throws(() => loadConfig({ ...base, INCLUDE_THREAD: "sometimes" }), /INCLUDE_THREAD must be true, replies or false/);
 });
 
 test("reports every error in a single message", () => {

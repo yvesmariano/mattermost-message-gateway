@@ -202,6 +202,36 @@ test("a failed delivery posts ERROR_REPLY only when configured", async () => {
   assert.deepEqual(s.client.posts, [{ channelId: "c1", message: "Unavailable right now.", rootId: "p1" }]);
 });
 
+test("by default, a mention inside an existing thread carries the whole thread", async () => {
+  const { client, webhook, gateway } = setup();
+  await gateway.onEvent(posted({ message: "@assistant and now?", root_id: "root" }));
+  const p = webhook.calls[0];
+  assert.equal(p.reason, "mention");
+  assert.deepEqual(
+    p.thread.map((t) => [t.id, t.username, t.message, t.is_self]),
+    [
+      ["root", "user_u1", "first", false],
+      ["r1", "assistant", "reply", true],
+      ["p1", "user_u1", "@assistant and now?", false],
+    ],
+  );
+  assert.equal(client.threadCalls, 1);
+});
+
+test("INCLUDE_THREAD=false sends no thread, even for replies", async () => {
+  const { client, webhook, gateway } = setup({ env: { INCLUDE_THREAD: "false" } });
+  await gateway.onEvent(posted({ message: "@assistant and now?", root_id: "root" }));
+  assert.equal(webhook.calls[0].thread, undefined);
+  assert.equal(client.threadCalls, 0);
+});
+
+test("INCLUDE_THREAD=true also sends the thread for top-level posts", async () => {
+  const { client, webhook, gateway } = setup({ env: { INCLUDE_THREAD: "true" } });
+  await gateway.onEvent(posted({ message: "@assistant hi" }));
+  assert.deepEqual(webhook.calls[0].thread.map((t) => t.id), ["p1"]);
+  assert.equal(client.threadCalls, 0);
+});
+
 test("INCLUDE_THREAD sends the history with usernames", async () => {
   const { webhook, gateway } = setup({ env: { INCLUDE_THREAD: "true", THREAD_MAX_POSTS: "2" } });
   await gateway.onEvent(posted({ message: "@assistant and now?", root_id: "root" }));
@@ -270,13 +300,17 @@ test("a failed reaction is only logged, never turned into ERROR_REPLY", async ()
 
 // ---------- FOLLOW_THREADS ----------
 
+// These tests count the lookups FOLLOW_THREADS makes, so the thread is not
+// also loaded for the payload.
+const noThread = { INCLUDE_THREAD: "false" };
+
 const humansOnly = [
   { id: "root", user_id: "u1", message: "anyone around?", create_at: 1 },
   { id: "x1", user_id: "u2", message: "yes", create_at: 2 },
 ];
 
 test("keeps answering in a thread after being mentioned there, without a lookup", async () => {
-  const { client, webhook, gateway } = setup();
+  const { client, webhook, gateway } = setup({ env: noThread });
   client.threadPosts = humansOnly;
   await gateway.onEvent(posted({ id: "root", message: "@assistant help me" }));
   await gateway.onEvent(posted({ id: "x2", root_id: "root", message: "and one more thing" }));
@@ -289,7 +323,7 @@ test("keeps answering in a thread after being mentioned there, without a lookup"
 });
 
 test("follows threads it posted in, looking the thread up once", async () => {
-  const { client, webhook, gateway } = setup(); // default thread has a post by bot1
+  const { client, webhook, gateway } = setup({ env: noThread }); // default thread has a post by bot1
   await gateway.onEvent(posted({ id: "x2", root_id: "root", message: "thanks!" }));
   await gateway.onEvent(posted({ id: "x3", root_id: "root", message: "one more" }));
   assert.deepEqual(webhook.calls.map((c) => c.reason), ["thread", "thread"]);
@@ -297,7 +331,7 @@ test("follows threads it posted in, looking the thread up once", async () => {
 });
 
 test("ignores threads it is not part of, until it is mentioned there", async () => {
-  const { client, webhook, gateway } = setup();
+  const { client, webhook, gateway } = setup({ env: noThread });
   client.threadPosts = humansOnly;
   await gateway.onEvent(posted({ id: "x2", root_id: "root", message: "chatting" }));
   await gateway.onEvent(posted({ id: "x3", root_id: "root", message: "still chatting" }));
@@ -310,7 +344,7 @@ test("ignores threads it is not part of, until it is mentioned there", async () 
 });
 
 test("its own posts mark the thread as followed", async () => {
-  const { client, webhook, gateway } = setup();
+  const { client, webhook, gateway } = setup({ env: noThread });
   client.threadPosts = humansOnly;
   await gateway.onEvent(posted({ id: "b1", root_id: "root", user_id: "bot1", message: "Here is the answer" }));
   await gateway.onEvent(posted({ id: "x2", root_id: "root", message: "thanks" }));
@@ -334,7 +368,7 @@ test("FOLLOW_THREADS=false needs a mention every time", async () => {
 });
 
 test("a failed thread lookup forwards nothing and is retried next time", async () => {
-  const { client, webhook, gateway } = setup();
+  const { client, webhook, gateway } = setup({ env: noThread });
   client.threadPosts = new Error("Mattermost is down");
   await gateway.onEvent(posted({ id: "x2", root_id: "root", message: "hello?" }));
   assert.equal(webhook.calls.length, 0);
