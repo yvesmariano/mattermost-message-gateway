@@ -36,9 +36,10 @@ flowchart TB
 | `src/mattermost.js` | REST calls (API v4) and the event WebSocket, with keepalive pings and automatic reconnection |
 | `src/gateway.js` | Decides which events are forwarded, builds the payload, shows "typing...", posts the synchronous reply or the acknowledgement reaction |
 | `src/webhook.js` | Sends one payload to the webhook: HMAC signature, per-attempt timeout, retries with backoff |
-| `src/http.js` | The optional API for asynchronous replies, post edits, reactions, typing and health checks |
+| `src/http.js` | The optional API for asynchronous replies, post edits, thread reads, reactions, typing and health checks |
 | `src/errors.js` | `MattermostError`, which carries the HTTP status of a failed Mattermost call |
 | `src/emoji.js` | Validates and normalizes emoji names for reactions |
+| `src/thread.js` | Formats the posts in `thread`, for the payload and the API |
 | `src/users.js` | Resolves `ALLOWED_USERS` usernames to ids at startup |
 | `src/log.js` | Leveled logger that writes timestamped lines to stdout and stderr |
 

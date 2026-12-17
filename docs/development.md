@@ -19,6 +19,7 @@ src/
   mattermost.js   MattermostClient: REST helpers and the event WebSocket
   errors.js       MattermostError (carries the HTTP status)
   emoji.js        normalizeEmojiName(): validates reaction names
+  thread.js       createThreadFormatter(): the entries of `thread`
   users.js        resolveUsernames(): ALLOWED_USERS to ids at startup
   gateway.js      createGateway(): filters, payload, typing, synchronous reply
   webhook.js      createWebhook(): Standard Webhooks signing, timeout, retries; sign(), decodeSecret()

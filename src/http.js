@@ -1,8 +1,10 @@
 // Optional HTTP API so the destination service can reply later
-// (asynchronously), update a reply in progress or show "typing...".
+// (asynchronously), update a reply in progress, show "typing..." or read a
+// thread.
 import http from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { normalizeEmojiName } from "./emoji.js";
+import { keepRootAndLatest } from "./thread.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -13,7 +15,7 @@ class HttpError extends Error {
   }
 }
 
-export function createApiServer({ client, apiToken, log }) {
+export function createApiServer({ client, apiToken, formatThread, threadMaxPosts, log }) {
   const expected = Buffer.from(`Bearer ${apiToken}`);
 
   function authorized(req) {
@@ -46,6 +48,17 @@ export function createApiServer({ client, apiToken, log }) {
           fileIds: optionalStringArray(b, "file_ids"),
         });
         return [201, post];
+      },
+    },
+    {
+      method: "GET",
+      path: /^\/v1\/posts\/([A-Za-z0-9]+)\/thread$/,
+      handle: async (_req, [, postId]) => {
+        // postId may be the root or any reply; the whole thread comes back.
+        const posts = await client.getThread(postId);
+        const [root] = posts;
+        const thread = await formatThread(keepRootAndLatest(posts, threadMaxPosts));
+        return [200, { thread_id: root.id, channel_id: root.channel_id, thread }];
       },
     },
     {

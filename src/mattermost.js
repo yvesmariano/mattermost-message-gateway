@@ -54,9 +54,10 @@ export class MattermostClient extends EventEmitter {
     return this.api("POST", "/users/usernames", usernames);
   }
 
-  // Thread posts in chronological order.
-  async getThread(rootId) {
-    const data = await this.api("GET", `/posts/${rootId}/thread`);
+  // Posts of the thread that postId (root or reply) belongs to, in
+  // chronological order.
+  async getThread(postId) {
+    const data = await this.api("GET", `/posts/${postId}/thread`);
     return data.order
       .map((id) => data.posts[id])
       .sort((a, b) => a.create_at - b.create_at);

@@ -2,6 +2,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createApiServer } from "../src/http.js";
+import { createThreadFormatter } from "../src/thread.js";
 import { MattermostError } from "../src/errors.js";
 import { silentLogger as log } from "../src/log.js";
 
@@ -28,13 +29,36 @@ const client = {
   typing(channelId, parentId) {
     this.calls.push(["typing", channelId, parentId]);
   },
+  async getThread(postId) {
+    this.calls.push(["thread", postId]);
+    if (postId === "missing") throw new MattermostError("no such post", 404);
+    const post = (id, rootId, userId, createAt) => ({
+      id,
+      root_id: rootId,
+      channel_id: "c1",
+      user_id: userId,
+      message: `message ${id}`,
+      create_at: createAt,
+    });
+    return [
+      post("root1", "", "u1", 1),
+      post("reply1", "root1", "bot", 2),
+      post("reply2", "root1", "u1", 3),
+      post("reply3", "root1", "u1", 4),
+    ];
+  },
+  async getUser() {
+    return { username: "maria" };
+  },
 };
+
+const formatThread = createThreadFormatter({ client, me: { id: "bot", username: "assistant" } });
 
 let server;
 let base;
 
 before(async () => {
-  server = createApiServer({ client, apiToken: "secret", log });
+  server = createApiServer({ client, apiToken: "secret", formatThread, threadMaxPosts: 3, log });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -132,4 +156,29 @@ test("rejects invalid emoji names", async () => {
   assert.equal(res.status, 400);
   res = await req("/v1/posts/abc123/reactions/%E0%A4%A", { method: "DELETE", headers: auth });
   assert.equal(res.status, 400);
+});
+
+test("GET /v1/posts/:id/thread returns the root and the latest replies", async () => {
+  client.calls = [];
+  const res = await req("/v1/posts/reply1/thread", { headers: auth });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.thread_id, "root1");
+  assert.equal(body.channel_id, "c1");
+  assert.deepEqual(body.thread.map((p) => p.id), ["root1", "reply2", "reply3"]);
+  assert.deepEqual(body.thread[0], {
+    id: "root1",
+    user_id: "u1",
+    username: "maria",
+    message: "message root1",
+    create_at: 1,
+    is_self: false,
+    type: "",
+  });
+  assert.deepEqual(client.calls, [["thread", "reply1"]]);
+});
+
+test("GET /v1/posts/:id/thread needs the token and passes 404 through", async () => {
+  assert.equal((await req("/v1/posts/root1/thread")).status, 401);
+  assert.equal((await req("/v1/posts/missing/thread", { headers: auth })).status, 404);
 });

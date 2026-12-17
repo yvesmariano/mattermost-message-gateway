@@ -165,6 +165,7 @@ Defina `HTTP_PORT` e `API_TOKEN`. Toda chamada leva `Authorization: Bearer <API_
 | Método e rota | Corpo | Faz |
 |---|---|---|
 | `POST /v1/posts` | `channel_id`, `message`, `root_id`?, `props`?, `file_ids`? | Publica. Devolve `201` com o post criado (inclui `id`). |
+| `GET /v1/posts/:id/thread` | — | Devolve a thread do post (raiz ou resposta): `thread_id`, `channel_id` e `thread`, no mesmo formato do payload. Se passar de `THREAD_MAX_POSTS`, vêm a raiz e as respostas mais recentes. |
 | `PATCH /v1/posts/:id` | `message`? e/ou `props`? | Edita um post. Serve para respostas em streaming. |
 | `POST /v1/posts/:id/reactions` | `emoji_name` | Reage ao post (ex.: tirar o 👀 e pôr ✅) |
 | `DELETE /v1/posts/:id/reactions/:emoji_name` | — | Remove a reação da conta |
@@ -215,7 +216,7 @@ Com a resposta assíncrona, deixe o webhook responder rápido (`202`) e use `TYP
 | `IGNORED_USER_IDS` | — | Usuários cujas mensagens nunca seguem |
 | `FOLLOW_THREADS` | `true` | Depois de mencionado numa thread (ou de postar nela), responde às mensagens seguintes da thread sem precisar de nova menção |
 | `INCLUDE_THREAD` | `replies` | Envia o histórico da thread em `thread`. `replies`: só para posts dentro de uma thread existente (uma menção no meio da conversa leva a conversa toda). `true`: em todo post. `false`: nunca. |
-| `THREAD_MAX_POSTS` | `50` | Quantos posts da thread, no máximo |
+| `THREAD_MAX_POSTS` | `50` | Quantos posts da thread, no máximo (no payload e em `GET /v1/posts/:id/thread`) |
 | `REPLY_FROM_RESPONSE` | `true` | Publica o `text` devolvido pelo webhook |
 | `REPLY_IN_THREAD` | `true` | Respostas na thread da mensagem (senão, no canal) |
 | `TYPING_INDICATOR` | `true` | "digitando..." enquanto espera o webhook |
@@ -286,6 +287,7 @@ src/
   mattermost.js   cliente REST + WebSocket (reconecta sozinho)
   errors.js       erro com status HTTP do Mattermost
   emoji.js        valida nomes de emoji das reações
+  thread.js       formato de `thread`, no payload e na API
   users.js        converte ALLOWED_USERS em ids ao iniciar
   gateway.js      filtra eventos, monta o payload, publica a resposta síncrona
   webhook.js      entrega: assinatura, timeout, novas tentativas

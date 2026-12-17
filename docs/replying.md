@@ -113,6 +113,29 @@ Returns `201` with the Mattermost post object. Keep its `id` to edit the post la
 
 The account can post anywhere it has permission, not only in channels that sent events.
 
+### `GET /v1/posts/:id/thread`
+
+Returns the thread a post belongs to. `:id` can be the root or any reply, for example `post.id` from the payload. Use it to see what was said after the event was delivered.
+
+```bash
+curl http://localhost:8080/v1/posts/p1.../thread -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+  "thread_id": "p1...",
+  "channel_id": "c1...",
+  "thread": [
+    { "id": "p1...", "user_id": "u1...", "username": "maria", "message": "@assistant status?", "create_at": 1760000000000, "is_self": false, "type": "" },
+    { "id": "p2...", "user_id": "u9...", "username": "assistant", "message": "All green.", "create_at": 1760000005000, "is_self": true, "type": "" }
+  ]
+}
+```
+
+`thread` is in chronological order and its entries are the same as in the [webhook payload](webhook-payload.md). A post without replies returns only itself. When the thread is longer than `THREAD_MAX_POSTS`, you get the root and the most recent replies. `INCLUDE_THREAD` has no effect on this route.
+
+The account can read any thread it has permission to see, not only threads that sent events, so anyone holding `API_TOKEN` can too.
+
 ### `PATCH /v1/posts/:id`
 
 Changes the text or properties of a post the account can edit (normally its own).

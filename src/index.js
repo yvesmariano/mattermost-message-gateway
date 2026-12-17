@@ -5,6 +5,7 @@ import { createWebhook } from "./webhook.js";
 import { createGateway } from "./gateway.js";
 import { createApiServer } from "./http.js";
 import { resolveUsernames } from "./users.js";
+import { createThreadFormatter } from "./thread.js";
 
 async function main() {
   const config = loadConfig();
@@ -40,7 +41,9 @@ async function main() {
     log,
   });
 
-  const gateway = createGateway({ client, me, webhook, config, log });
+  // One formatter for both, so they share the username cache.
+  const formatThread = createThreadFormatter({ client, me });
+  const gateway = createGateway({ client, me, webhook, config, log, formatThread });
   client.on("event", (msg) => {
     gateway.onEvent(msg).catch((err) => log.error(err));
   });
@@ -48,7 +51,13 @@ async function main() {
 
   let server = null;
   if (config.httpPort !== null) {
-    server = createApiServer({ client, apiToken: config.apiToken, log });
+    server = createApiServer({
+      client,
+      apiToken: config.apiToken,
+      formatThread,
+      threadMaxPosts: config.threadMaxPosts,
+      log,
+    });
     server.listen(config.httpPort, config.httpHost, () => {
       log.info(`HTTP API listening on http://${config.httpHost}:${server.address().port}`);
     });

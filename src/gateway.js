@@ -2,14 +2,14 @@
 // and posts the synchronous reply, if any. It knows nothing about AI or
 // about the bot: it only forwards.
 import { randomUUID } from "node:crypto";
+import { createThreadFormatter } from "./thread.js";
 
 export const PAYLOAD_VERSION = 1;
 
 // How many threads to remember as followed (or not). Oldest entries go first.
 const THREAD_CACHE_LIMIT = 10_000;
 
-export function createGateway({ client, me, webhook, config, log }) {
-  const usernames = new Map([[me.id, me.username]]);
+export function createGateway({ client, me, webhook, config, log, formatThread = createThreadFormatter({ client, me }) }) {
   const mentionSrc = `(^|\\W)@${escapeRe(me.username)}(?![\\w-])`;
   const mentionTest = new RegExp(mentionSrc, "i");
   const mentionStrip = new RegExp(mentionSrc, "gi");
@@ -61,29 +61,9 @@ export function createGateway({ client, me, webhook, config, log }) {
     };
   }
 
-  async function usernameOf(userId) {
-    if (!usernames.has(userId)) {
-      const u = await client.getUser(userId).catch(() => null);
-      usernames.set(userId, u?.username || userId);
-    }
-    return usernames.get(userId);
-  }
-
   async function loadThread(post, threadId) {
     const posts = post.root_id ? await client.getThread(threadId) : [post];
-    const out = [];
-    for (const p of posts.slice(-config.threadMaxPosts)) {
-      out.push({
-        id: p.id,
-        user_id: p.user_id,
-        username: await usernameOf(p.user_id),
-        message: p.message || "",
-        create_at: p.create_at,
-        is_self: p.user_id === me.id,
-        type: p.type || "",
-      });
-    }
-    return out;
+    return formatThread(posts.slice(-config.threadMaxPosts));
   }
 
   async function onEvent(msg) {

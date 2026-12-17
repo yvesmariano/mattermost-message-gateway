@@ -103,3 +103,19 @@ test("the API posts and edits on behalf of the account", async () => {
   assert.equal(edited.status, 200);
   assert.ok(mm.state.patches.some((p) => p.id === id && p.message === "Deploy finished"));
 });
+
+test("the API returns the thread of any of its posts", async () => {
+  const root = mm.userPost({ message: "no mention here" });
+  const reply = mm.userPost({ message: "still none", user: { id: "joaoid0000000000000000000b" }, rootId: root.id });
+
+  const res = await fetch(`${apiUrl}/v1/posts/${reply.id}/thread`, {
+    headers: { Authorization: `Bearer ${API_TOKEN}` },
+  });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.thread_id, root.id);
+  assert.deepEqual(
+    body.thread.map((p) => [p.username, p.message]),
+    [["maria", "no mention here"], ["joao", "still none"]],
+  );
+});

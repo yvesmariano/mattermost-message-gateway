@@ -138,7 +138,8 @@ export async function startFakeMattermost({ users = Object.values(USERS) } = {})
       return send(200, { id: m[1], ...body });
     }
     if (method === "GET" && (m = url.match(/^\/api\/v4\/posts\/([^/]+)\/thread$/))) {
-      const posts = threads.get(m[1]) || [];
+      const posts = [...threads.values()].find((list) => list.some((p) => p.id === m[1]));
+      if (!posts) return send(404, { message: "not found" });
       return send(200, { order: posts.map((p) => p.id), posts: Object.fromEntries(posts.map((p) => [p.id, p])) });
     }
     if (method === "POST" && url === "/api/v4/reactions") {

@@ -58,7 +58,7 @@ See [Webhook payload](webhook-payload.md#delivery-and-retries) for what is retri
 | `IGNORED_USER_IDS` | — | Never forward posts by these users |
 | `FOLLOW_THREADS` | `true` | Once the account is mentioned in a thread, or posts in it, every later reply in that thread is forwarded without a mention (`reason: "thread"`). Applies to `TRIGGER=mention` and `mention_or_direct`. |
 | `INCLUDE_THREAD` | `replies` | Adds the thread history as `thread` to the payload. `replies`: only when the post is inside an existing thread, so a mention in a conversation already under way brings the whole conversation. `true`: every post (a top-level post gets a `thread` holding only itself). `false`: never. Costs one extra REST call per reply in a thread. |
-| `THREAD_MAX_POSTS` | `50` | Keeps only the most recent posts of the thread (minimum 1) |
+| `THREAD_MAX_POSTS` | `50` | Most posts of a thread to return (minimum 1). The payload keeps the most recent ones; [`GET /v1/posts/:id/thread`](replying.md#get-v1postsidthread) keeps the root and the most recent replies. |
 
 ### TRIGGER values
 
