@@ -126,8 +126,8 @@ curl http://localhost:8080/v1/posts/p1.../thread -H "Authorization: Bearer $API_
   "thread_id": "p1...",
   "channel_id": "c1...",
   "thread": [
-    { "id": "p1...", "user_id": "u1...", "username": "maria", "message": "@assistant status?", "create_at": 1760000000000, "is_self": false, "type": "" },
-    { "id": "p2...", "user_id": "u9...", "username": "assistant", "message": "All green.", "create_at": 1760000005000, "is_self": true, "type": "" }
+    { "id": "p1...", "user_id": "u1...", "username": "maria", "message": "@assistant status?", "create_at": 1760000000000, "is_self": false, "type": "", "file_ids": [], "files": [] },
+    { "id": "p2...", "user_id": "u9...", "username": "assistant", "message": "All green.", "create_at": 1760000005000, "is_self": true, "type": "", "file_ids": [], "files": [] }
   ]
 }
 ```
@@ -138,7 +138,7 @@ The account can read any thread it has permission to see, not only threads that 
 
 ### `GET /v1/files/:id`
 
-Downloads an attachment. `:id` is an `id` from `post.files` (or `post.file_ids`) in the payload.
+Downloads an attachment. `:id` is an `id` from `post.files` in the payload, or from `files` in any `thread` entry.
 
 ```bash
 curl http://localhost:8080/v1/files/f1... -H "Authorization: Bearer $API_TOKEN" -o image.png

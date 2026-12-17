@@ -24,10 +24,23 @@ export function createThreadFormatter({ client, me }) {
         create_at: p.create_at,
         is_self: p.user_id === me.id,
         type: p.type || "",
+        file_ids: p.file_ids || [],
+        files: formatFiles(p),
       });
     }
     return out;
   };
+}
+
+// Attachment metadata of a post, as in `post.files` and `thread[].files`.
+export function formatFiles(post) {
+  return (post.metadata?.files || []).map((f) => ({
+    id: f.id,
+    name: f.name,
+    extension: f.extension,
+    mime_type: f.mime_type,
+    size: f.size,
+  }));
 }
 
 // At most `max` posts of a chronological thread: the root and the most recent

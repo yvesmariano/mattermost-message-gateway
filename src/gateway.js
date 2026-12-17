@@ -2,7 +2,7 @@
 // and posts the synchronous reply, if any. It knows nothing about AI or
 // about the bot: it only forwards.
 import { randomUUID } from "node:crypto";
-import { createThreadFormatter } from "./thread.js";
+import { createThreadFormatter, formatFiles } from "./thread.js";
 
 export const PAYLOAD_VERSION = 1;
 
@@ -135,13 +135,7 @@ export function createGateway({ client, me, webhook, config, log, formatThread =
         create_at: post.create_at,
         props: post.props || {},
         file_ids: post.file_ids || [],
-        files: (post.metadata?.files || []).map((f) => ({
-          id: f.id,
-          name: f.name,
-          extension: f.extension,
-          mime_type: f.mime_type,
-          size: f.size,
-        })),
+        files: formatFiles(post),
       },
       channel: {
         id: post.channel_id,

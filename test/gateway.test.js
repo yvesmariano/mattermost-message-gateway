@@ -219,6 +219,29 @@ test("by default, a mention inside an existing thread carries the whole thread",
   assert.equal(client.threadCalls, 1);
 });
 
+test("attachments come in post.files and in every thread entry", async () => {
+  const { client, webhook, gateway } = setup();
+  const img = { id: "f1", name: "image.png", extension: "png", mime_type: "image/png", size: 227342, post_id: "root" };
+  const log = { id: "f2", name: "log.txt", extension: "txt", mime_type: "text/plain", size: 12, post_id: "p1" };
+  const strip = ({ post_id, ...f }) => f;
+  client.threadPosts[0] = { ...client.threadPosts[0], file_ids: ["f1"], metadata: { files: [img] } };
+  client.threadPosts[2] = { ...client.threadPosts[2], file_ids: ["f2"], metadata: { files: [log] } };
+  await gateway.onEvent(
+    posted({ message: "@assistant and now?", root_id: "root", file_ids: ["f2"], metadata: { files: [log] } }),
+  );
+  const p = webhook.calls[0];
+  assert.deepEqual(p.post.file_ids, ["f2"]);
+  assert.deepEqual(p.post.files, [strip(log)]);
+  assert.deepEqual(
+    p.thread.map((t) => [t.id, t.file_ids, t.files]),
+    [
+      ["root", ["f1"], [strip(img)]],
+      ["r1", [], []],
+      ["p1", ["f2"], [strip(log)]],
+    ],
+  );
+});
+
 test("INCLUDE_THREAD=false sends no thread, even for replies", async () => {
   const { client, webhook, gateway } = setup({ env: { INCLUDE_THREAD: "false" } });
   await gateway.onEvent(posted({ message: "@assistant and now?", root_id: "root" }));

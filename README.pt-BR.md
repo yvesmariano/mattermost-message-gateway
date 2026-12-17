@@ -63,7 +63,7 @@ Para mensagens (`event: "posted"`):
   "sender": { "id": "u1...", "username": "maria" },
   "reply": { "channel_id": "c1...", "root_id": "p1..." },
   "thread": [
-    { "id": "p1...", "user_id": "u1...", "username": "maria", "message": "...", "create_at": 1765900000000, "is_self": false, "type": "" }
+    { "id": "p1...", "user_id": "u1...", "username": "maria", "message": "...", "create_at": 1765900000000, "is_self": false, "type": "", "file_ids": [], "files": [] }
   ]
 }
 ```
@@ -80,7 +80,7 @@ Para mensagens (`event: "posted"`):
 | `channel.type` | `O` público, `P` privado, `D` direta, `G` grupo |
 | `post.files` | Metadados dos anexos (id, nome, tipo, tamanho). O conteúdo não é enviado; baixe com `GET /v1/files/:id`. |
 | `reply` | Onde responder, já com `REPLY_IN_THREAD` aplicado. Basta repassar para `POST /v1/posts`. |
-| `thread` | Histórico da thread (últimos `THREAD_MAX_POSTS`). Por padrão vem quando o post é resposta numa thread existente; com `INCLUDE_THREAD=true`, em todo post |
+| `thread` | Histórico da thread (últimos `THREAD_MAX_POSTS`). Por padrão vem quando o post é resposta numa thread existente; com `INCLUDE_THREAD=true`, em todo post. Cada entrada traz `file_ids` e `files` (anexos daquela mensagem). |
 
 Outros eventos listados em `FORWARD_EVENTS` (ex.: `reaction_added`, `post_edited`) chegam como o Mattermost os envia, sem filtros:
 
@@ -166,7 +166,7 @@ Defina `HTTP_PORT` e `API_TOKEN`. Toda chamada leva `Authorization: Bearer <API_
 |---|---|---|
 | `POST /v1/posts` | `channel_id`, `message`, `root_id`?, `props`?, `file_ids`? | Publica. Devolve `201` com o post criado (inclui `id`). |
 | `GET /v1/posts/:id/thread` | — | Devolve a thread do post (raiz ou resposta): `thread_id`, `channel_id` e `thread`, no mesmo formato do payload. Se passar de `THREAD_MAX_POSTS`, vêm a raiz e as respostas mais recentes. |
-| `GET /v1/files/:id` | — | Baixa um anexo (`id` vindo de `post.files`). Devolve os bytes do arquivo com `Content-Type` e `Content-Disposition` do Mattermost. |
+| `GET /v1/files/:id` | — | Baixa um anexo (`id` vindo de `post.files` ou de `files` em qualquer entrada de `thread`). Devolve os bytes do arquivo com `Content-Type` e `Content-Disposition` do Mattermost. |
 | `PATCH /v1/posts/:id` | `message`? e/ou `props`? | Edita um post. Serve para respostas em streaming. |
 | `POST /v1/posts/:id/reactions` | `emoji_name` | Reage ao post (ex.: tirar o 👀 e pôr ✅) |
 | `DELETE /v1/posts/:id/reactions/:emoji_name` | — | Remove a reação da conta |

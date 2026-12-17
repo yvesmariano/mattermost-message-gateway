@@ -59,7 +59,11 @@ Every payload starts with the same fields:
       "message": "@assistant what's the deploy status?",
       "create_at": 1765900000000,
       "is_self": false,
-      "type": ""
+      "type": "",
+      "file_ids": ["f1..."],
+      "files": [
+        { "id": "f1...", "name": "log.txt", "extension": "txt", "mime_type": "text/plain", "size": 2048 }
+      ]
     }
   ]
 }
@@ -86,7 +90,7 @@ Every payload starts with the same fields:
 | `channel.team_id` | string | Team id, `""` for direct and group messages |
 | `sender.username` | string | Author username, without the `@` |
 | `reply` | object | Where a reply belongs, with `REPLY_IN_THREAD` already applied. Send it as-is to `POST /v1/posts`. |
-| `thread` | object[] | Present when the post is inside an existing thread (`INCLUDE_THREAD=replies`, the default), on every post with `INCLUDE_THREAD=true`, never with `false`. The thread in chronological order, at most `THREAD_MAX_POSTS` posts, ending with the current post. `is_self` marks posts by the gateway's account. For a post that is not in a thread, it holds only that post. Empty if loading the thread failed. |
+| `thread` | object[] | Present when the post is inside an existing thread (`INCLUDE_THREAD=replies`, the default), on every post with `INCLUDE_THREAD=true`, never with `false`. The thread in chronological order, at most `THREAD_MAX_POSTS` posts, ending with the current post. `is_self` marks posts by the gateway's account. Each entry has `file_ids` and `files` in the same format as `post.files`, so attachments sent earlier in the thread can be downloaded too. For a post that is not in a thread, it holds only that post. Empty if loading the thread failed. |
 
 Fields your receiver does not recognize should be ignored: new ones may be added in later releases.
 

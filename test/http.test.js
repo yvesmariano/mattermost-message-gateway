@@ -39,6 +39,10 @@ const client = {
       user_id: userId,
       message: `message ${id}`,
       create_at: createAt,
+      ...(id === "root1" && {
+        file_ids: ["file1"],
+        metadata: { files: [{ id: "file1", name: "image.png", extension: "png", mime_type: "image/png", size: 6 }] },
+      }),
     });
     return [
       post("root1", "", "u1", 1),
@@ -185,7 +189,10 @@ test("GET /v1/posts/:id/thread returns the root and the latest replies", async (
     create_at: 1,
     is_self: false,
     type: "",
+    file_ids: ["file1"],
+    files: [{ id: "file1", name: "image.png", extension: "png", mime_type: "image/png", size: 6 }],
   });
+  assert.deepEqual([body.thread[1].file_ids, body.thread[1].files], [[], []]);
   assert.deepEqual(client.calls, [["thread", "reply1"]]);
 });
 
