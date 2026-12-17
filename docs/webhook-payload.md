@@ -265,7 +265,7 @@ Delivery is **at least once**. If your service takes longer than the timeout, th
 |---|---|
 | `200` with `{"text": "..."}` | The text is posted (see [Replying](replying.md)) |
 | `200` with any other JSON, non-JSON or an empty body | Nothing is posted |
-| `202` | Nothing is posted now; you will reply through the API. With `ACK_REACTION` set, the message gets that reaction. |
+| `202` | Nothing is posted now; you will reply through the API. With `ACK_REACTION` set, the message gets that reaction (other `2xx` too, depending on `ACK_MODE`). |
 | `204` | Nothing is posted |
 | `4xx` (other than `408`, `425`, `429`) | Delivery fails without retries |
 | `5xx` | Retried |

@@ -59,7 +59,7 @@ Then have the webhook answer `202 Accepted` right away and do the work in the ba
 |---|---|
 | `200` with `{"text": ...}` | Synchronous reply: post it now |
 | `202` | "Accepted, I will reply later." With `ACK_REACTION` set, the gateway reacts to the message with that emoji. |
-| `204` (or `200` without `text`) | Nothing to post. No reaction. Use it for events you decide to ignore. |
+| `204` (or `200` without `text`) | Nothing to post. No reaction, unless `ACK_MODE` is `no_reply` or `delivered`. Use it for events you decide to ignore. |
 
 ### Acknowledgement reaction
 
@@ -70,6 +70,16 @@ curl -X DELETE http://localhost:8080/v1/posts/$POST_ID/reactions/eyes -H "Author
 ```
 
 `$POST_ID` is `post.id` from the payload. Leaving the reaction in place is fine too, or you can swap it for ✅ (`white_check_mark`).
+
+`ACK_MODE` decides which answers get the reaction:
+
+| `ACK_MODE` | Reacts to |
+|---|---|
+| `accepted` (default) | `202` only |
+| `no_reply` | Any `2xx` the gateway posted no reply for: `202`, `204`, or a `200` without `text`. Use it for receivers that accept with an empty `200`. |
+| `delivered` | Every successful delivery, synchronous replies included, as a "seen" mark |
+
+A failed delivery never gets the reaction.
 
 ### Authentication
 

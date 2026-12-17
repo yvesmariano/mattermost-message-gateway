@@ -83,7 +83,8 @@ Filters only apply to `posted`. Other events in `FORWARD_EVENTS` are forwarded u
 | `REPLY_IN_THREAD` | `true` | Replies in the message's thread. When off, a top-level message is answered at the top level of the channel; a message inside a thread is still answered in that thread. |
 | `TYPING_INDICATOR` | `true` | Shows "typing..." while waiting for the webhook |
 | `ERROR_REPLY` | — | Posted in the thread when the delivery fails for good, or when the synchronous reply cannot be posted. Unset means nothing is posted. |
-| `ACK_REACTION` | — | Emoji name (`eyes`, `hourglass`, `white_check_mark`; colons optional) added as a reaction to the message when the webhook answers `202 Accepted`, to show it is being worked on. The account needs permission to react in the channel. |
+| `ACK_REACTION` | — | Emoji name (`eyes`, `hourglass`, `white_check_mark`; colons optional) added as a reaction to the message when the webhook answers `202 Accepted` (see `ACK_MODE`), to show it is being worked on. The account needs permission to react in the channel. |
+| `ACK_MODE` | `accepted` | When `ACK_REACTION` is added. `accepted`: only on `202`. `no_reply`: on any `2xx` the gateway posted no reply for (`202`, `204`, a `200` without `text`), for receivers that accept with an empty `200`. `delivered`: on every successful delivery, replies included. Never on a failed delivery. |
 
 ## HTTP API
 
@@ -157,6 +158,9 @@ Deliveries already follow [Standard Webhooks](https://www.standardwebhooks.com/)
 ```bash
 WEBHOOK_URL=https://receiver.example.com/hooks/abc123
 WEBHOOK_SECRET=whsec_...
+# Many of them accept with an empty 200 instead of 202:
+ACK_REACTION=eyes
+ACK_MODE=no_reply
 ```
 
 ### Webhook protected by a header instead of a signature

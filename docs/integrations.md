@@ -126,6 +126,7 @@ WEBHOOK_SECRET=whsec_...          # the same value as on the receiver
 REPLY_FROM_RESPONSE=false
 TYPING_INDICATOR=false
 ACK_REACTION=eyes                 # marks the message when the receiver accepts it
+ACK_MODE=no_reply                 # for receivers that accept with an empty 200, not 202
 HTTP_PORT=8080
 API_TOKEN=...
 ```

@@ -8,6 +8,9 @@ export const TRIGGERS = ["mention", "direct", "mention_or_direct", "all"];
 // INCLUDE_THREAD: "always" (also accepts true), "replies" or "never" (also accepts false).
 const INCLUDE_THREAD_VALUES = ["always", "replies", "never"];
 const LOG_LEVELS = ["debug", "info", "warn", "error"];
+// ACK_MODE: when ACK_REACTION is added. "accepted": on 202 only. "no_reply":
+// on any 2xx the gateway posted no reply for. "delivered": on any 2xx.
+export const ACK_MODES = ["accepted", "no_reply", "delivered"];
 
 export function loadConfig(env = process.env) {
   const errors = [];
@@ -162,6 +165,8 @@ export function loadConfig(env = process.env) {
     errorReply: get("ERROR_REPLY") || null,
     // Reaction added to the message when the webhook answers 202 Accepted.
     ackReaction: emoji("ACK_REACTION"),
+    // When to add it. Only matters when ackReaction is set.
+    ackMode: oneOf("ACK_MODE", ACK_MODES, "accepted"),
 
     // HTTP API for asynchronous replies (off unless HTTP_PORT is set)
     httpPort,

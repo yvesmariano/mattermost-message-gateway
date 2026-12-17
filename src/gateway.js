@@ -196,6 +196,7 @@ export function createGateway({ client, me, webhook, config, log }) {
 
     try {
       const { status, body: response } = await webhook.deliver(payload);
+      let replied = false;
       if (config.replyFromResponse && typeof response?.text === "string" && response.text.trim()) {
         await client.createPost({
           channelId: post.channel_id,
@@ -204,8 +205,10 @@ export function createGateway({ client, me, webhook, config, log }) {
           props: isPlainObject(response.props) ? response.props : undefined,
           fileIds: Array.isArray(response.file_ids) ? response.file_ids : undefined,
         });
-      } else if (status === 202 && config.ackReaction) {
-        // 202 Accepted: the receiver will reply later. Mark the message as seen.
+        replied = true;
+      }
+      if (config.ackReaction && shouldAck(config.ackMode, status, replied)) {
+        // Mark the message as seen; with a 202 the receiver will reply later.
         await client
           .addReaction(post.id, config.ackReaction)
           .catch((e) => log.warn(`Could not add :${config.ackReaction}: to post ${post.id}: ${e.message}`));
@@ -223,6 +226,15 @@ export function createGateway({ client, me, webhook, config, log }) {
   }
 
   return { onEvent };
+}
+
+// ACK_MODE: "accepted" reacts to a 202 that brought no reply, "no_reply" to
+// any 2xx that brought no reply (202, 204, 200 without text), "delivered" to
+// every successful delivery.
+function shouldAck(mode, status, replied) {
+  if (mode === "delivered") return true;
+  if (mode === "no_reply") return !replied;
+  return status === 202 && !replied;
 }
 
 function parseJson(value, fallback = null) {

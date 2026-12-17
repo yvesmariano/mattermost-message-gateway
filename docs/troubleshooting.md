@@ -81,7 +81,8 @@ The webhook answered, but the account cannot post in that channel. Add it to the
 
 ## The 👀 reaction does not show up
 
-- `ACK_REACTION` is not set, or the webhook answered `200`/`204` instead of `202`. Only `202` triggers it.
+- `ACK_REACTION` is not set, or the webhook answered `200`/`204` instead of `202`. With the default `ACK_MODE=accepted`, only `202` triggers it; receivers that accept with an empty `200` need `ACK_MODE=no_reply`. `LOG_LEVEL=debug` shows the status each delivery got.
+- The delivery failed. No mode reacts to a failed delivery.
 - The log says `Could not add :eyes: to post ...`: the account cannot react in that channel (read-only channel, or reactions disabled), or the emoji name does not exist on the server.
 - It shows up but never goes away: the receiver is responsible for removing it with `DELETE /v1/posts/:id/reactions/:emoji_name`.
 

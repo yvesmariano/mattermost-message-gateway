@@ -156,7 +156,7 @@ Quando todas as tentativas falham, o gateway registra o erro no log e publica `E
 { "text": "O deploy terminou às 14h.", "props": {}, "root_id": "opcional", "file_ids": [] }
 ```
 
-Só `text` é obrigatório. A resposta vai para `reply.root_id`, a menos que você mande `root_id`. Corpo vazio, `202`, `204`, ou um JSON sem `text`: nada é publicado. O `202` avisa que a resposta virá depois pela API (e dispara o `ACK_REACTION`); o `204` diz que não há nada a responder.
+Só `text` é obrigatório. A resposta vai para `reply.root_id`, a menos que você mande `root_id`. Corpo vazio, `202`, `204`, ou um JSON sem `text`: nada é publicado. O `202` avisa que a resposta virá depois pela API (e dispara o `ACK_REACTION`); o `204` diz que não há nada a responder. Com `ACK_MODE=no_reply`, o `ACK_REACTION` vale para qualquer `2xx` sem resposta, e com `ACK_MODE=delivered`, para toda entrega bem-sucedida.
 
 ### Assíncrona: pela API do gateway
 
@@ -221,6 +221,7 @@ Com a resposta assíncrona, deixe o webhook responder rápido (`202`) e use `TYP
 | `TYPING_INDICATOR` | `true` | "digitando..." enquanto espera o webhook |
 | `ERROR_REPLY` | — | Texto publicado quando a entrega falha de vez |
 | `ACK_REACTION` | — | Emoji (ex.: `eyes`) que o gateway põe na mensagem quando o webhook responde `202` |
+| `ACK_MODE` | `accepted` | Quando o `ACK_REACTION` é aplicado. `accepted`: só no `202`. `no_reply`: em qualquer `2xx` sem resposta publicada pelo gateway (`202`, `204`, `200` sem `text`), para receptores que aceitam com `200` vazio. `delivered`: em toda entrega bem-sucedida, mesmo com resposta. Nunca numa entrega que falhou. |
 | `HTTP_PORT` | desligada | Liga a API HTTP nessa porta |
 | `HTTP_HOST` | `0.0.0.0` | Interface da API |
 | `API_TOKEN` | — | Obrigatória com `HTTP_PORT` |

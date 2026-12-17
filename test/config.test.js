@@ -21,6 +21,7 @@ test("applies defaults", () => {
   assert.equal(c.includeThread, "replies");
   assert.equal(c.httpPort, null);
   assert.equal(c.ackReaction, null);
+  assert.equal(c.ackMode, "accepted");
   assert.equal(c.followThreads, true);
   assert.deepEqual(c.allowedUsers, []);
   assert.deepEqual(c.allowedUserIds, []);
@@ -63,6 +64,12 @@ test("WEBHOOK_SECRET must be a Standard Webhooks secret, and errors never echo i
       (err) => /WEBHOOK_SECRET must be "whsec_"/.test(err.message) && !err.message.includes(bad),
     );
   }
+});
+
+test("ACK_MODE accepts accepted, no_reply and delivered", () => {
+  assert.equal(loadConfig({ ...base, ACK_MODE: "No_Reply" }).ackMode, "no_reply");
+  assert.equal(loadConfig({ ...base, ACK_MODE: "delivered" }).ackMode, "delivered");
+  assert.throws(() => loadConfig({ ...base, ACK_MODE: "always" }), /ACK_MODE must be one of: accepted, no_reply, delivered/);
 });
 
 test("INCLUDE_THREAD accepts true, replies and false", () => {

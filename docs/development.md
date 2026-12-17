@@ -32,6 +32,8 @@ e2e/
   echo.test.js               synchronous replies with the echo receiver
   streaming.test.js          HTTP API, 👀 reaction, delayed streamed replies
   threads-and-users.test.js  FOLLOW_THREADS and ALLOWED_USERS
+  include-thread.test.js     INCLUDE_THREAD=replies with an in-process receiver
+  ack-mode.test.js           ACK_MODE=no_reply with a receiver that answers an empty 200
 test/
   config.test.js    configuration parsing and validation
   gateway.test.js   filtering, payload shape, replies

@@ -293,6 +293,46 @@ test("no reaction for synchronous replies, 204, or without ACK_REACTION", async 
   assert.equal(s.client.reactions.length, 0);
 });
 
+test("ACK_MODE=no_reply reacts to any 2xx that brought no reply", async () => {
+  for (const [status, response] of [[200, null], [200, { other: 1 }], [204, null], [202, null]]) {
+    const s = setup({ env: { ACK_REACTION: "eyes", ACK_MODE: "no_reply" }, status, response });
+    await s.gateway.onEvent(posted({ message: "@assistant hi" }));
+    assert.deepEqual(s.client.reactions, [["p1", "eyes"]], `status ${status}`);
+    assert.equal(s.client.posts.length, 0);
+  }
+
+  // A synchronous reply is its own acknowledgement.
+  let s = setup({ env: { ACK_REACTION: "eyes", ACK_MODE: "no_reply" }, response: { text: "now" }, status: 200 });
+  await s.gateway.onEvent(posted({ message: "@assistant hi" }));
+  assert.equal(s.client.reactions.length, 0);
+  assert.equal(s.client.posts.length, 1);
+
+  // With REPLY_FROM_RESPONSE=false the text is not posted, so the message gets the reaction.
+  s = setup({ env: { ACK_REACTION: "eyes", ACK_MODE: "no_reply", REPLY_FROM_RESPONSE: "false" }, response: { text: "now" }, status: 200 });
+  await s.gateway.onEvent(posted({ message: "@assistant hi" }));
+  assert.deepEqual(s.client.reactions, [["p1", "eyes"]]);
+  assert.equal(s.client.posts.length, 0);
+});
+
+test("ACK_MODE=delivered reacts to every successful delivery, replies included", async () => {
+  let s = setup({ env: { ACK_REACTION: "eyes", ACK_MODE: "delivered" }, response: { text: "now" }, status: 200 });
+  await s.gateway.onEvent(posted({ message: "@assistant hi" }));
+  assert.deepEqual(s.client.reactions, [["p1", "eyes"]]);
+  assert.equal(s.client.posts.length, 1);
+
+  s = setup({ env: { ACK_REACTION: "eyes", ACK_MODE: "delivered" }, status: 204 });
+  await s.gateway.onEvent(posted({ message: "@assistant hi" }));
+  assert.deepEqual(s.client.reactions, [["p1", "eyes"]]);
+});
+
+test("no reaction when the delivery fails, whatever ACK_MODE says", async () => {
+  for (const mode of ["accepted", "no_reply", "delivered"]) {
+    const s = setup({ env: { ACK_REACTION: "eyes", ACK_MODE: mode }, response: new Error("Webhook returned HTTP 500") });
+    await s.gateway.onEvent(posted({ message: "@assistant hi" }));
+    assert.equal(s.client.reactions.length, 0, mode);
+  }
+});
+
 test("a failed reaction is only logged, never turned into ERROR_REPLY", async () => {
   const s = setup({ env: { ACK_REACTION: "eyes", ERROR_REPLY: "oops" }, status: 202 });
   s.client.failReactions = true;

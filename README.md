@@ -83,9 +83,9 @@ Full schema, headers and signature verification: [Webhook payload](docs/webhook-
 | `ALLOWED_USERS` | Only answer these usernames, e.g. `joao,maria` (default: everyone) |
 | `INCLUDE_THREAD` | Thread history in the payload: `replies` (default, posts inside a thread), `true` or `false` |
 | `HTTP_PORT`, `API_TOKEN` | Turn on the HTTP API for asynchronous replies |
-| `ACK_REACTION` | Emoji added to the message when the webhook answers `202`, e.g. `eyes` |
+| `ACK_REACTION` | Emoji added to the message when the webhook answers `202`, e.g. `eyes` (`ACK_MODE` widens it to other `2xx`) |
 
-There are 31 variables in total. All of them, with recipes for common setups, are in [Configuration](docs/configuration.md).
+There are 32 variables in total. All of them, with recipes for common setups, are in [Configuration](docs/configuration.md).
 
 ## Documentation
 
