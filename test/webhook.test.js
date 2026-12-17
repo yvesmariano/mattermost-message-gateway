@@ -111,6 +111,14 @@ test("refuses a secret that is not in the whsec_ format", () => {
   assert.throws(() => make([], { secret: "change-me" }), /whsec_/);
 });
 
+test("logs the accepted status at debug level, with the attempt number", async () => {
+  const lines = [];
+  const capture = { ...log, debug: (msg) => lines.push(msg) };
+  const { webhook } = make([{ status: 503 }, { status: 200 }], { log: capture, retryDelayMs: 0 });
+  await webhook.deliver(payload);
+  assert.deepEqual(lines, ["Delivery d1 accepted: HTTP 200 (attempt 2)"]);
+});
+
 test("a non-JSON body becomes null; the status is kept", async () => {
   const { webhook } = make([{ status: 202, body: "accepted" }]);
   assert.deepEqual(await webhook.deliver(payload), { status: 202, body: null });

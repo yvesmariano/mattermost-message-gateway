@@ -70,7 +70,10 @@ export function createWebhook({
       let waitMs = retryDelayMs * 2 ** attempt;
       try {
         const res = await attemptOnce(payload, body, attempt);
-        if (res.ok) return { status: res.status, body: await readJson(res) };
+        if (res.ok) {
+          log.debug(`Delivery ${payload.id} accepted: HTTP ${res.status} (attempt ${attempt + 1})`);
+          return { status: res.status, body: await readJson(res) };
+        }
         const text = await res.text().catch(() => "");
         error = new Error(`Webhook returned HTTP ${res.status}: ${text.slice(0, 200)}`);
         error.status = res.status;

@@ -74,6 +74,8 @@ Wrong path in `WEBHOOK_URL`. For n8n, use the **Production URL** and make sure t
 - `REPLY_FROM_RESPONSE=false` is set.
 - The receiver answered `202` or `204` and was supposed to reply through the API: check the receiver's own logs.
 
+With `LOG_LEVEL=debug`, every successful delivery logs the status the receiver answered with, for example `Delivery 9b2c0e8e-… accepted: HTTP 200 (attempt 1)`.
+
 **`Delivery ... failed: Mattermost POST /posts -> 403`**
 The webhook answered, but the account cannot post in that channel. Add it to the channel, or check the channel's posting restrictions (read-only channels, for example).
 
@@ -115,4 +117,4 @@ That is `FOLLOW_THREADS` (on by default): once the account is mentioned in a thr
 
 ## Getting more detail
 
-Set `LOG_LEVEL=debug` and reproduce the problem. To see exactly what the gateway sends, point `WEBHOOK_URL` at the [echo receiver](../examples/echo-receiver.js), which prints every event it receives.
+Set `LOG_LEVEL=debug` and reproduce the problem. Among other things, it logs the HTTP status of every successful delivery. To see exactly what the gateway sends, point `WEBHOOK_URL` at the [echo receiver](../examples/echo-receiver.js), which prints every event it receives.
