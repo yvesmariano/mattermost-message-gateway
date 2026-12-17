@@ -63,7 +63,7 @@ Everything in the payload except `account` comes from Mattermost users and must 
 - **Prompt injection:** a user can write instructions aimed at your model ("ignore your rules and..."). Do not give the model tools, data or permissions beyond what the person who wrote the message is allowed to use. Use `sender.id` to look up what that person may do.
 - **Thread history:** `thread` can include messages from several people. Anyone in the thread can influence the answer.
 - **Markdown and links:** replies are rendered as Markdown. Be careful about echoing user-provided links or images into replies.
-- **Attachments:** `post.files` is metadata only. If you download files, check type and size before processing them.
+- **Attachments:** `post.files` is metadata only. If you download files (`GET /v1/files/:id`), check type and size before processing them: they are whatever the user uploaded.
 
 ## Reporting a vulnerability
 

@@ -50,6 +50,17 @@ const client = {
   async getUser() {
     return { username: "maria" };
   },
+  async getFile(fileId) {
+    this.calls.push(["file", fileId]);
+    if (fileId === "missing") throw new MattermostError("no such file", 404);
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
+    return {
+      body: new Response(bytes).body,
+      contentType: "image/png",
+      contentLength: String(bytes.length),
+      contentDisposition: 'attachment;filename="image.png"',
+    };
+  },
 };
 
 const formatThread = createThreadFormatter({ client, me: { id: "bot", username: "assistant" } });
@@ -181,4 +192,24 @@ test("GET /v1/posts/:id/thread returns the root and the latest replies", async (
 test("GET /v1/posts/:id/thread needs the token and passes 404 through", async () => {
   assert.equal((await req("/v1/posts/root1/thread")).status, 401);
   assert.equal((await req("/v1/posts/missing/thread", { headers: auth })).status, 404);
+});
+
+test("GET /v1/files/:id streams the file with its type and name", async () => {
+  client.calls = [];
+  const res = await req("/v1/files/file1", { headers: auth });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "image/png");
+  assert.equal(res.headers.get("content-length"), "6");
+  assert.equal(res.headers.get("content-disposition"), 'attachment;filename="image.png"');
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]));
+  assert.deepEqual(client.calls, [["file", "file1"]]);
+});
+
+test("GET /v1/files/:id needs the token and passes 404 through", async () => {
+  assert.equal((await req("/v1/files/file1")).status, 401);
+  const res = await req("/v1/files/missing", { headers: auth });
+  assert.equal(res.status, 404);
+  assert.deepEqual(await res.json(), { error: "no such file" });
+  assert.equal((await req("/v1/files/file1", { method: "POST", headers: auth })).status, 405);
 });

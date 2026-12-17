@@ -119,3 +119,18 @@ test("the API returns the thread of any of its posts", async () => {
     [["maria", "no mention here"], ["joao", "still none"]],
   );
 });
+
+test("the API downloads an attachment byte for byte", async () => {
+  const data = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff]);
+  mm.state.files.set("file00000000000000000000001", { name: "image.png", mimeType: "image/png", data });
+  const headers = { Authorization: `Bearer ${API_TOKEN}` };
+
+  const res = await fetch(`${apiUrl}/v1/files/file00000000000000000000001`, { headers });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "image/png");
+  assert.equal(res.headers.get("content-disposition"), 'attachment;filename="image.png"');
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), data);
+
+  const missing = await fetch(`${apiUrl}/v1/files/nosuchfile0000000000000001`, { headers });
+  assert.equal(missing.status, 404);
+});

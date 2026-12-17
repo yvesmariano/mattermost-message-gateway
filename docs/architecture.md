@@ -140,7 +140,7 @@ The lookup is what makes it work after a restart: the map starts empty, but thre
 - **Missed events:** events emitted while the WebSocket is disconnected are lost. The gateway does not fetch them after reconnecting.
 - **In-memory retries:** deliveries in flight or waiting for a retry are lost when the process stops. Shutdown does not wait for them.
 - **No concurrency limit:** every event is delivered as soon as it arrives. A burst of messages means a burst of webhook calls.
-- **Attachments:** only metadata is forwarded. The receiver needs its own Mattermost token to download file contents.
+- **Attachments:** only metadata is forwarded. The receiver downloads contents through the HTTP API (`GET /v1/files/:id`), which needs `HTTP_PORT` and `API_TOKEN`.
 - **One account per process:** run one instance per bot account.
 - **Username cache:** usernames used in `thread` are cached for the life of the process, so a renamed user keeps the old name until a restart.
 - **Followed threads:** the gateway remembers up to 10,000 threads. Older ones are forgotten and checked again with one REST call if they become active.

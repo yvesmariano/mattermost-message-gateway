@@ -89,7 +89,7 @@ Every route except `/healthz` requires:
 Authorization: Bearer <API_TOKEN>
 ```
 
-Requests and responses are JSON. Request bodies are limited to 1 MiB.
+Requests and responses are JSON, except file downloads. Request bodies are limited to 1 MiB.
 
 ### `POST /v1/posts`
 
@@ -135,6 +135,18 @@ curl http://localhost:8080/v1/posts/p1.../thread -H "Authorization: Bearer $API_
 `thread` is in chronological order and its entries are the same as in the [webhook payload](webhook-payload.md). A post without replies returns only itself. When the thread is longer than `THREAD_MAX_POSTS`, you get the root and the most recent replies. `INCLUDE_THREAD` has no effect on this route.
 
 The account can read any thread it has permission to see, not only threads that sent events, so anyone holding `API_TOKEN` can too.
+
+### `GET /v1/files/:id`
+
+Downloads an attachment. `:id` is an `id` from `post.files` (or `post.file_ids`) in the payload.
+
+```bash
+curl http://localhost:8080/v1/files/f1... -H "Authorization: Bearer $API_TOKEN" -o image.png
+```
+
+Returns `200` with the file's bytes, streamed from Mattermost as they arrive, not buffered. `Content-Type`, `Content-Length` and `Content-Disposition` (which carries the file name) are passed through from Mattermost. Use `post.files[].size` to decide before downloading whether a file is worth fetching.
+
+The account can download any file it has permission to see, which means files in channels it is a member of, so anyone holding `API_TOKEN` can too. If the connection to Mattermost fails halfway through, the response is cut short; compare the bytes received with `size` if that matters to you.
 
 ### `PATCH /v1/posts/:id`
 

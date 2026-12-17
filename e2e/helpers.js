@@ -79,7 +79,7 @@ export async function startGateway(mm, env) {
 // test push WebSocket events as if users were writing messages.
 export async function startFakeMattermost({ users = Object.values(USERS) } = {}) {
   const me = { id: "botid00000000000000000000c", username: "assistant" };
-  const state = { posts: [], patches: [], reactionsAdded: [], reactionsRemoved: [], typing: [] };
+  const state = { posts: [], patches: [], reactionsAdded: [], reactionsRemoved: [], typing: [], files: new Map() };
   const threads = new Map(); // root id -> posts
   const sockets = new Set();
   let nextId = 1;
@@ -141,6 +141,16 @@ export async function startFakeMattermost({ users = Object.values(USERS) } = {})
       const posts = [...threads.values()].find((list) => list.some((p) => p.id === m[1]));
       if (!posts) return send(404, { message: "not found" });
       return send(200, { order: posts.map((p) => p.id), posts: Object.fromEntries(posts.map((p) => [p.id, p])) });
+    }
+    if (method === "GET" && (m = url.match(/^\/api\/v4\/files\/([^/]+)$/))) {
+      const file = state.files.get(m[1]);
+      if (!file) return send(404, { message: "not found" });
+      res.writeHead(200, {
+        "Content-Type": file.mimeType,
+        "Content-Length": file.data.length,
+        "Content-Disposition": `attachment;filename="${file.name}"`,
+      });
+      return res.end(file.data);
     }
     if (method === "POST" && url === "/api/v4/reactions") {
       state.reactionsAdded.push({ ...body, at: Date.now() });

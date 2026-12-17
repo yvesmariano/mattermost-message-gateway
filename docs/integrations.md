@@ -172,6 +172,6 @@ The payload has more than a model needs. A typical prompt uses:
 | `sender.username` | Who is asking, to address them or to check permissions |
 | `thread` | Conversation history: `is_self: true` posts are the assistant's turns |
 | `channel.type`, `channel.display_name` | Context: a public channel or a private conversation |
-| `post.files` | Whether the message has attachments worth downloading |
+| `post.files` | Whether the message has attachments worth downloading (with `GET /v1/files/:id`) |
 
 Mattermost renders Markdown, so models can answer with lists, tables and code blocks.

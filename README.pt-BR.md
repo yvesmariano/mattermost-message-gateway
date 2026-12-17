@@ -78,7 +78,7 @@ Para mensagens (`event: "posted"`):
 | `post.text` | Texto sem a `@menção` da conta (com `STRIP_MENTION=true`) |
 | `post.thread_id` | Id da raiz da thread (o próprio post, se ele for a raiz) |
 | `channel.type` | `O` público, `P` privado, `D` direta, `G` grupo |
-| `post.files` | Metadados dos anexos (id, nome, tipo, tamanho). O conteúdo não é enviado. |
+| `post.files` | Metadados dos anexos (id, nome, tipo, tamanho). O conteúdo não é enviado; baixe com `GET /v1/files/:id`. |
 | `reply` | Onde responder, já com `REPLY_IN_THREAD` aplicado. Basta repassar para `POST /v1/posts`. |
 | `thread` | Histórico da thread (últimos `THREAD_MAX_POSTS`). Por padrão vem quando o post é resposta numa thread existente; com `INCLUDE_THREAD=true`, em todo post |
 
@@ -166,6 +166,7 @@ Defina `HTTP_PORT` e `API_TOKEN`. Toda chamada leva `Authorization: Bearer <API_
 |---|---|---|
 | `POST /v1/posts` | `channel_id`, `message`, `root_id`?, `props`?, `file_ids`? | Publica. Devolve `201` com o post criado (inclui `id`). |
 | `GET /v1/posts/:id/thread` | — | Devolve a thread do post (raiz ou resposta): `thread_id`, `channel_id` e `thread`, no mesmo formato do payload. Se passar de `THREAD_MAX_POSTS`, vêm a raiz e as respostas mais recentes. |
+| `GET /v1/files/:id` | — | Baixa um anexo (`id` vindo de `post.files`). Devolve os bytes do arquivo com `Content-Type` e `Content-Disposition` do Mattermost. |
 | `PATCH /v1/posts/:id` | `message`? e/ou `props`? | Edita um post. Serve para respostas em streaming. |
 | `POST /v1/posts/:id/reactions` | `emoji_name` | Reage ao post (ex.: tirar o 👀 e pôr ✅) |
 | `DELETE /v1/posts/:id/reactions/:emoji_name` | — | Remove a reação da conta |
@@ -276,7 +277,7 @@ Em Railway, Fly.io, Render e parecidos, aponte para o `Dockerfile` e cadastre as
 
 - **Eventos perdidos:** o que chega enquanto o WebSocket está desconectado não é recuperado depois da reconexão.
 - **Fila em memória:** as entregas que estão em andamento ou aguardando nova tentativa se perdem se o processo reiniciar. Também não há limite de concorrência.
-- **Anexos:** vão só os metadados. Para baixar o conteúdo, o serviço de destino precisa de um token próprio do Mattermost (`GET /api/v4/files/{id}`).
+- **Anexos:** o payload leva só os metadados. O conteúdo é baixado pela API do gateway (`GET /v1/files/:id`), que precisa de `HTTP_PORT` e `API_TOKEN`.
 
 ## Estrutura
 

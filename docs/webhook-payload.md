@@ -79,7 +79,7 @@ Every payload starts with the same fields:
 | `post.create_at` | number | Creation time, in milliseconds since the epoch |
 | `post.props` | object | Post properties as Mattermost sent them |
 | `post.file_ids` | string[] | Attachment ids |
-| `post.files` | object[] | Attachment metadata: `id`, `name`, `extension`, `mime_type`, `size` (bytes). Contents are not included. |
+| `post.files` | object[] | Attachment metadata: `id`, `name`, `extension`, `mime_type`, `size` (bytes). Contents are not included; download them with [`GET /v1/files/:id`](replying.md#get-v1filesid). |
 | `channel.type` | string | `O` public, `P` private, `D` direct, `G` group |
 | `channel.name` | string | Channel handle. For direct messages, Mattermost uses `<userid>__<userid>`. |
 | `channel.display_name` | string | Channel display name (may be empty for direct messages) |

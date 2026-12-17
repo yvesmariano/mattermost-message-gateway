@@ -1,8 +1,10 @@
 // Optional HTTP API so the destination service can reply later
-// (asynchronously), update a reply in progress, show "typing..." or read a
-// thread.
+// (asynchronously), update a reply in progress, show "typing...", read a
+// thread or download an attachment.
 import http from "node:http";
 import { timingSafeEqual } from "node:crypto";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { normalizeEmojiName } from "./emoji.js";
 import { keepRootAndLatest } from "./thread.js";
 
@@ -60,6 +62,11 @@ export function createApiServer({ client, apiToken, formatThread, threadMaxPosts
         const thread = await formatThread(keepRootAndLatest(posts, threadMaxPosts));
         return [200, { thread_id: root.id, channel_id: root.channel_id, thread }];
       },
+    },
+    {
+      method: "GET",
+      path: /^\/v1\/files\/([A-Za-z0-9]+)$/,
+      handle: async (_req, [, fileId]) => [200, new FileBody(await client.getFile(fileId))],
     },
     {
       method: "PATCH",
@@ -123,6 +130,10 @@ export function createApiServer({ client, apiToken, formatThread, threadMaxPosts
       if (!route) throw new HttpError(405, "Method not allowed");
       if (route.auth !== false && !authorized(req)) throw new HttpError(401, "Invalid token");
       const [status, body] = await route.handle(req, url.pathname.match(route.path));
+      if (body instanceof FileBody) {
+        await sendFile(res, status, body.file, log);
+        return;
+      }
       send(res, status, body);
     } catch (err) {
       // Mattermost 4xx errors (e.g. the account is not in the channel) keep their status code.
@@ -131,6 +142,33 @@ export function createApiServer({ client, apiToken, formatThread, threadMaxPosts
       send(res, status, { error: err.message });
     }
   });
+}
+
+// Marks a route result that is a file to stream instead of JSON.
+class FileBody {
+  constructor(file) {
+    this.file = file;
+  }
+}
+
+// Streams a file from Mattermost to the caller. Once the headers are out, an
+// error can only cut the connection short; it is logged, not turned into JSON.
+async function sendFile(res, status, file, log) {
+  const headers = {
+    "Content-Type": file.contentType || "application/octet-stream",
+    // The receiver gets the bytes as Mattermost stored them; never let a
+    // browser guess a different type.
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (file.contentLength) headers["Content-Length"] = file.contentLength;
+  if (file.contentDisposition) headers["Content-Disposition"] = file.contentDisposition;
+  res.writeHead(status, headers);
+  try {
+    await pipeline(Readable.fromWeb(file.body), res);
+  } catch (err) {
+    log.warn(`API file download interrupted: ${err.message}`);
+    res.destroy();
+  }
 }
 
 function send(res, status, body) {

@@ -63,6 +63,25 @@ export class MattermostClient extends EventEmitter {
       .sort((a, b) => a.create_at - b.create_at);
   }
 
+  // Contents of an uploaded file. Returns the response body as a web
+  // ReadableStream plus the headers worth passing on, without buffering.
+  async getFile(fileId) {
+    const path = `/files/${fileId}`;
+    const res = await fetch(`${this.url}/api/v4${path}`, {
+      headers: { Authorization: `Bearer ${this.token}` },
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new MattermostError(`Mattermost GET ${path} -> ${res.status} ${text}`, res.status);
+    }
+    return {
+      body: res.body,
+      contentType: res.headers.get("content-type") || "application/octet-stream",
+      contentLength: res.headers.get("content-length"),
+      contentDisposition: res.headers.get("content-disposition"),
+    };
+  }
+
   createPost({ channelId, message, rootId, props, fileIds }) {
     const body = { channel_id: channelId, message, root_id: rootId || "" };
     if (props) body.props = props;
