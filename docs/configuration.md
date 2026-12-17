@@ -33,7 +33,7 @@ An empty variable counts as unset, so it takes the default.
 | Variable | Default | Description |
 |---|---|---|
 | `WEBHOOK_URL` | **required** | Where events are POSTed. Only its origin is written to the logs. |
-| `WEBHOOK_SECRET` | — | Turns on the `X-Gateway-Signature` HMAC header. Strongly recommended. |
+| `WEBHOOK_SECRET` | — | Signs every delivery following [Standard Webhooks](https://www.standardwebhooks.com/) (`webhook-signature` header). Must be `whsec_` followed by 24 to 64 random bytes in base64: `echo "whsec_$(openssl rand -base64 32)"`. Strongly recommended. See [Signature](webhook-payload.md#signature). |
 | `WEBHOOK_HEADERS` | — | Extra request headers as a JSON object of strings: `{"Authorization":"Bearer xyz"}` |
 | `WEBHOOK_TIMEOUT_MS` | `30000` | Timeout for each attempt, in milliseconds (minimum 1) |
 | `WEBHOOK_MAX_RETRIES` | `3` | Retries after the first attempt. `0` turns retries off. |
@@ -107,7 +107,7 @@ Filters only apply to `posted`. Other events in `FORWARD_EVENTS` are forwarded u
 MATTERMOST_URL=https://chat.example.com
 MATTERMOST_TOKEN=...
 WEBHOOK_URL=https://assistant.internal/webhook
-WEBHOOK_SECRET=...
+WEBHOOK_SECRET=whsec_...
 ERROR_REPLY=Sorry, I can't answer right now. Please try again in a moment.
 ```
 
@@ -148,6 +148,15 @@ ALLOWED_USERS=joao,maria,ana
 
 ```bash
 TRIGGER=direct
+```
+
+### Standard Webhooks receivers
+
+Deliveries already follow [Standard Webhooks](https://www.standardwebhooks.com/), so such receivers need no adapter. Give the receiver the same `whsec_` secret. The payload's `type` field (equal to `event`, e.g. `posted`) is what they route and filter on. See [Standard Webhooks receivers](integrations.md#standard-webhooks-receivers) for a full setup.
+
+```bash
+WEBHOOK_URL=https://receiver.example.com/hooks/abc123
+WEBHOOK_SECRET=whsec_...
 ```
 
 ### Webhook protected by a header instead of a signature

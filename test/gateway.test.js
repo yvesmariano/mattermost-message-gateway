@@ -89,6 +89,7 @@ test("forwards a mention with the normalized payload", async () => {
   const p = webhook.calls[0];
   assert.equal(p.version, 1);
   assert.equal(p.event, "posted");
+  assert.equal(p.type, "posted");
   assert.equal(p.reason, "mention");
   assert.match(p.id, /^[0-9a-f-]{36}$/);
   assert.deepEqual(p.account, { id: "bot1", username: "assistant" });
@@ -262,6 +263,7 @@ test("other events are forwarded only when listed in FORWARD_EVENTS", async () =
   s = setup({ env: { FORWARD_EVENTS: "posted,reaction_added" } });
   await s.gateway.onEvent(reaction);
   assert.equal(s.webhook.calls[0].event, "reaction_added");
+  assert.equal(s.webhook.calls[0].type, "reaction_added");
   assert.deepEqual(s.webhook.calls[0].broadcast, { channel_id: "c1" });
 
   s = setup({ env: { FORWARD_EVENTS: "*" } });

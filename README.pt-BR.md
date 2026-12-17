@@ -41,6 +41,7 @@ Para mensagens (`event: "posted"`):
   "version": 1,
   "id": "9b2c0e8e-6f0a-4c39-9a57-3f1f6c1d2b7a",
   "event": "posted",
+  "type": "posted",
   "timestamp": 1765900000000,
   "account": { "id": "abc...", "username": "assistente" },
   "reason": "mention",
@@ -70,6 +71,7 @@ Para mensagens (`event: "posted"`):
 | Campo | O que é |
 |---|---|
 | `id` | Id único da entrega. É o mesmo em todas as tentativas: use para não processar duas vezes. |
+| `type` | Igual a `event`. Existe para receptores [Standard Webhooks](https://www.standardwebhooks.com/), que roteiam por `type`. |
 | `account` | A conta do Mattermost que o gateway usa |
 | `reason` | `mention`, `thread` (resposta sem menção numa thread que o bot segue), `direct` (DM sem menção) ou `message` (com `TRIGGER=all`) |
 | `post.message` | Texto original |
@@ -83,7 +85,7 @@ Para mensagens (`event: "posted"`):
 Outros eventos listados em `FORWARD_EVENTS` (ex.: `reaction_added`, `post_edited`) chegam como o Mattermost os envia, sem filtros:
 
 ```json
-{ "version": 1, "id": "...", "event": "reaction_added", "timestamp": 0, "account": {}, "data": {}, "broadcast": {} }
+{ "version": 1, "id": "...", "event": "reaction_added", "type": "reaction_added", "timestamp": 0, "account": {}, "data": {}, "broadcast": {} }
 ```
 
 ### Cabeçalhos
@@ -93,36 +95,48 @@ Outros eventos listados em `FORWARD_EVENTS` (ex.: `reaction_added`, `post_edited
 | `X-Gateway-Event` | Nome do evento |
 | `X-Gateway-Delivery` | Mesmo valor de `id` |
 | `X-Gateway-Attempt` | `1`, `2`, ... |
-| `X-Gateway-Timestamp` | Segundos desde 1970, no momento do envio |
-| `X-Gateway-Signature` | `sha256=<hex>`, só com `WEBHOOK_SECRET` |
+| `webhook-id` | Mesmo valor de `id` |
+| `webhook-timestamp` | Segundos desde 1970, no momento do envio |
+| `webhook-signature` | `v1,<base64>`, só com `WEBHOOK_SECRET` |
 
 Mais os de `WEBHOOK_HEADERS`, por exemplo um `Authorization` exigido pelo seu serviço.
 
 ### Conferir a assinatura
 
-A assinatura é `HMAC-SHA256(WEBHOOK_SECRET, "<X-Gateway-Timestamp>.<corpo cru>")` em hexadecimal, com o prefixo `sha256=`. Calcule sobre o corpo **exatamente como chegou**, antes de fazer o parse do JSON, e recuse timestamps muito antigos para evitar replay.
+A assinatura segue o padrão [Standard Webhooks](https://www.standardwebhooks.com/). Receptores que já o suportam conferem sozinhos, e as bibliotecas oficiais `standardwebhooks` fazem a conferência numa linha.
 
-Node.js:
+O `WEBHOOK_SECRET` precisa ser `whsec_` seguido de 24 a 64 bytes aleatórios em base64. O gateway não sobe com outro formato. Para gerar:
+
+```bash
+echo "whsec_$(openssl rand -base64 32)"
+```
+
+A chave do HMAC é o base64 depois de `whsec_`, decodificado. A assinatura é `v1,` seguido de `base64(HMAC-SHA256(chave, "<webhook-id>.<webhook-timestamp>.<corpo cru>"))`. Calcule sobre o corpo **exatamente como chegou**, antes de fazer o parse do JSON, e recuse timestamps muito antigos para evitar replay.
+
+Node.js, com a biblioteca oficial (`npm install standardwebhooks`):
 
 ```js
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { Webhook } from "standardwebhooks";
 
-function valid(secret, timestamp, rawBody, signature) {
-  const expected = "sha256=" + createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
-  const fresh = Math.abs(Date.now() / 1000 - Number(timestamp)) < 300;
-  return fresh && signature?.length === expected.length && timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
-}
+const payload = new Webhook(process.env.WEBHOOK_SECRET).verify(rawBody, headers); // lança erro se for inválida ou antiga
 ```
 
-Python:
+Python, sem dependências:
 
 ```python
-import hmac, hashlib, time
+import base64, hashlib, hmac, time
 
-def valid(secret: str, timestamp: str, raw_body: bytes, signature: str) -> bool:
-    expected = "sha256=" + hmac.new(secret.encode(), f"{timestamp}.".encode() + raw_body, hashlib.sha256).hexdigest()
-    return abs(time.time() - int(timestamp)) < 300 and hmac.compare_digest(expected, signature or "")
+def valid(secret: str, headers, raw_body: bytes) -> bool:
+    msg_id, ts = headers.get("webhook-id", ""), headers.get("webhook-timestamp", "")
+    if not ts.isdigit() or abs(time.time() - int(ts)) > 300:
+        return False
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    mac = hmac.new(key, f"{msg_id}.{ts}.".encode() + raw_body, hashlib.sha256)
+    expected = "v1," + base64.b64encode(mac.digest()).decode()
+    return any(hmac.compare_digest(e, expected) for e in headers.get("webhook-signature", "").split(" "))
 ```
+
+Mais exemplos (Go, e Node.js sem dependências) em [docs/webhook-payload.md](docs/webhook-payload.md#signature).
 
 ### Entregas e novas tentativas
 
@@ -183,7 +197,7 @@ Com a resposta assíncrona, deixe o webhook responder rápido (`202`) e use `TYP
 | `MATTERMOST_URL` | **obrigatória** | Ex.: `https://chat.suaempresa.com.br` |
 | `MATTERMOST_TOKEN` | **obrigatória** | Token de conta de bot ou token pessoal |
 | `WEBHOOK_URL` | **obrigatória** | Destino dos eventos |
-| `WEBHOOK_SECRET` | — | Ativa a assinatura HMAC |
+| `WEBHOOK_SECRET` | — | Assina cada entrega no padrão Standard Webhooks. Formato `whsec_…`: `echo "whsec_$(openssl rand -base64 32)"` |
 | `WEBHOOK_HEADERS` | — | Cabeçalhos extras em JSON: `{"Authorization":"Bearer xyz"}` |
 | `WEBHOOK_TIMEOUT_MS` | `30000` | Tempo máximo de cada tentativa |
 | `WEBHOOK_MAX_RETRIES` | `3` | Novas tentativas depois da primeira (`0` desliga) |
@@ -223,9 +237,10 @@ npm install
 npm test
 
 # terminal 1: receptor de eco, que responde repetindo a mensagem
-WEBHOOK_SECRET=change-me npm run example:echo
+WEBHOOK_SECRET=whsec_bG9jYWwtZGVtby1zZWNyZXQtZG8tbm90LXVzZS1pdCE= npm run example:echo
 
-# terminal 2: o gateway, com WEBHOOK_URL=http://localhost:3000/webhook e WEBHOOK_SECRET=change-me no .env
+# terminal 2: o gateway, com WEBHOOK_URL=http://localhost:3000/webhook e o mesmo WEBHOOK_SECRET no .env
+# (segredo de demonstração, público; gere o seu para qualquer outro uso)
 cp .env.example .env
 npm run dev
 ```

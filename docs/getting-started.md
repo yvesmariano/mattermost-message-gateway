@@ -42,7 +42,7 @@ Edit `.env`:
 MATTERMOST_URL=https://chat.example.com
 MATTERMOST_TOKEN=<the token from step 1>
 WEBHOOK_URL=http://localhost:3000/webhook
-WEBHOOK_SECRET=<any long random string, e.g. from `openssl rand -hex 24`>
+WEBHOOK_SECRET=<output of: echo "whsec_$(openssl rand -base64 32)">
 ```
 
 ## 4. Run the echo receiver and the gateway

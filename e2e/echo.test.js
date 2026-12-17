@@ -3,7 +3,9 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startFakeMattermost, startGateway, startProcess, freePort, waitFor, sleep, USERS } from "./helpers.js";
 
-const SECRET = "e2e-webhook-secret";
+// Obviously fake 32 bytes, in the Standard Webhooks secret format.
+const SECRET = "whsec_" + Buffer.from("fake-e2e-webhook-secret-32-bytes").toString("base64");
+const OTHER_SECRET = "whsec_" + Buffer.from("a-different-fake-e2e-secret-here").toString("base64");
 let mm, echo, gw;
 
 before(async () => {
@@ -48,7 +50,7 @@ test("a direct message is answered without a mention", async () => {
 test("a receiver that rejects the signature gets no reply, and ERROR_REPLY is posted", async () => {
   const mm2 = await startFakeMattermost();
   const port = await freePort();
-  const strict = startProcess("examples/echo-receiver.js", { PORT: String(port), WEBHOOK_SECRET: "other-secret" }, "Echo receiver at");
+  const strict = startProcess("examples/echo-receiver.js", { PORT: String(port), WEBHOOK_SECRET: OTHER_SECRET }, "Echo receiver at");
   await strict.ready();
   const gw2 = await startGateway(mm2, {
     WEBHOOK_URL: `http://127.0.0.1:${port}/webhook`,

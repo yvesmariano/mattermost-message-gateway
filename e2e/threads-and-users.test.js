@@ -3,7 +3,8 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startFakeMattermost, startGateway, startProcess, freePort, waitFor, sleep, USERS } from "./helpers.js";
 
-const SECRET = "e2e-webhook-secret";
+// Obviously fake 32 bytes, in the Standard Webhooks secret format.
+const SECRET = "whsec_" + Buffer.from("fake-e2e-webhook-secret-32-bytes").toString("base64");
 let mm, echo, gw, webhookUrl;
 
 const repliesTo = (rootId) => mm.postsIn(rootId).map((p) => p.message);

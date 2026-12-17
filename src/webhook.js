@@ -1,12 +1,29 @@
-// Delivers events to the webhook: HMAC signature, timeout and retries.
+// Delivers events to the webhook: Standard Webhooks signature, timeout and retries.
+// Signing follows https://www.standardwebhooks.com/, so receivers can verify
+// with the official libraries or a few lines of HMAC code.
 import { createHmac } from "node:crypto";
 
 const RETRYABLE_STATUS = new Set([408, 425, 429]);
 const USER_AGENT = "mattermost-message-gateway/0.1";
+const SECRET_PREFIX = "whsec_";
+const MIN_KEY_BYTES = 24;
+const MAX_KEY_BYTES = 64;
 
-// Signature sent in X-Gateway-Signature: "sha256=" + HMAC-SHA256(secret, "<timestamp>.<body>").
-export function sign(secret, timestamp, body) {
-  return "sha256=" + createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
+// A secret is "whsec_" followed by 24 to 64 bytes in base64. Returns the key
+// bytes, or null when the secret is not in that form.
+export function decodeSecret(secret) {
+  if (typeof secret !== "string" || !secret.startsWith(SECRET_PREFIX)) return null;
+  const encoded = secret.slice(SECRET_PREFIX.length);
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return null;
+  const key = Buffer.from(encoded, "base64");
+  // Reject input that Node decodes leniently (stray characters, bad length).
+  if (key.toString("base64").replace(/=+$/, "") !== encoded.replace(/=+$/, "")) return null;
+  return key.length >= MIN_KEY_BYTES && key.length <= MAX_KEY_BYTES ? key : null;
+}
+
+// webhook-signature: "v1," + base64(HMAC-SHA256(key, "<webhook-id>.<webhook-timestamp>.<body>")).
+export function sign(key, id, timestamp, body) {
+  return "v1," + createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64");
 }
 
 export function createWebhook({
@@ -20,6 +37,9 @@ export function createWebhook({
   fetchImpl = fetch,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
 }) {
+  const key = secret ? decodeSecret(secret) : null;
+  if (secret && !key) throw new Error('Webhook secret must be "whsec_" followed by 24 to 64 bytes in base64');
+
   async function attemptOnce(payload, body, attempt) {
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const h = {
@@ -29,9 +49,10 @@ export function createWebhook({
       "X-Gateway-Event": payload.event,
       "X-Gateway-Delivery": payload.id,
       "X-Gateway-Attempt": String(attempt + 1),
-      "X-Gateway-Timestamp": timestamp,
+      "webhook-id": payload.id,
+      "webhook-timestamp": timestamp,
     };
-    if (secret) h["X-Gateway-Signature"] = sign(secret, timestamp, body);
+    if (key) h["webhook-signature"] = sign(key, payload.id, timestamp, body);
     return fetchImpl(url, {
       method: "POST",
       headers: h,

@@ -11,11 +11,13 @@ Two runnable receivers live in [`examples/`](../examples). Neither has dependenc
 | [`echo-receiver.js`](../examples/echo-receiver.js) | Signature check and a synchronous reply |
 | [`streaming-receiver.js`](../examples/streaming-receiver.js) | Signature check, deduplication, asynchronous reply, typing indicator and streaming through post edits |
 
+The commands below use a fixed demo secret so they can be copied as they are. It is public: generate your own for anything else with `echo "whsec_$(openssl rand -base64 32)"`.
+
 ### Echo (synchronous)
 
 ```bash
-# .env: WEBHOOK_URL=http://localhost:3000/webhook, WEBHOOK_SECRET=change-me
-WEBHOOK_SECRET=change-me npm run example:echo
+# .env: WEBHOOK_URL=http://localhost:3000/webhook, WEBHOOK_SECRET=whsec_bG9jYWwtZGVtby1zZWNyZXQtZG8tbm90LXVzZS1pdCE=
+WEBHOOK_SECRET=whsec_bG9jYWwtZGVtby1zZWNyZXQtZG8tbm90LXVzZS1pdCE= npm run example:echo
 npm run dev
 ```
 
@@ -24,12 +26,12 @@ npm run dev
 ```bash
 # .env:
 #   WEBHOOK_URL=http://localhost:3000/webhook
-#   WEBHOOK_SECRET=change-me
+#   WEBHOOK_SECRET=whsec_bG9jYWwtZGVtby1zZWNyZXQtZG8tbm90LXVzZS1pdCE=
 #   HTTP_PORT=8080
 #   API_TOKEN=another-secret
 #   TYPING_INDICATOR=false
 #   ACK_REACTION=eyes
-WEBHOOK_SECRET=change-me API_TOKEN=another-secret ACK_REACTION=eyes GATEWAY_URL=http://localhost:8080 npm run example:stream
+WEBHOOK_SECRET=whsec_bG9jYWwtZGVtby1zZWNyZXQtZG8tbm90LXVzZS1pdCE= API_TOKEN=another-secret ACK_REACTION=eyes GATEWAY_URL=http://localhost:8080 npm run example:stream
 npm run dev
 ```
 
@@ -39,24 +41,26 @@ To plug in a model, replace `generateReply(event)` in `streaming-receiver.js`. I
 
 ## Python (FastAPI), synchronous
 
+Signatures follow [Standard Webhooks](https://www.standardwebhooks.com/), so the official library does the check.
+
 ```python
-# pip install fastapi uvicorn
-# WEBHOOK_SECRET=change-me uvicorn app:app --port 3000
-import hashlib, hmac, json, os, time
+# pip install fastapi uvicorn standardwebhooks
+# WEBHOOK_SECRET=whsec_... uvicorn app:app --port 3000
+import os
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from standardwebhooks.webhooks import Webhook, WebhookVerificationError
 
-SECRET = os.environ["WEBHOOK_SECRET"]
+wh = Webhook(os.environ["WEBHOOK_SECRET"])
 app = FastAPI()
 
 
-def is_valid_signature(timestamp: str, raw_body: bytes, signature: str | None) -> bool:
-    expected = "sha256=" + hmac.new(SECRET.encode(), timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
+async def verified_event(request: Request) -> dict:
+    # Checks the signature and the timestamp on the raw body, then parses the JSON.
     try:
-        fresh = abs(time.time() - int(timestamp)) <= 300
-    except ValueError:
-        return False
-    return fresh and hmac.compare_digest(expected, signature or "")
+        return wh.verify(await request.body(), dict(request.headers))
+    except WebhookVerificationError:
+        raise HTTPException(status_code=401)
 
 
 def generate_reply(event: dict) -> str:
@@ -67,13 +71,7 @@ def generate_reply(event: dict) -> str:
 
 @app.post("/webhook")
 async def webhook(request: Request):
-    raw = await request.body()
-    if not is_valid_signature(
-        request.headers.get("x-gateway-timestamp", ""), raw, request.headers.get("x-gateway-signature")
-    ):
-        raise HTTPException(status_code=401)
-
-    event = json.loads(raw)
+    event = await verified_event(request)
     if event["event"] != "posted":
         return Response(status_code=204)
     return {"text": generate_reply(event)}
@@ -103,9 +101,7 @@ async def reply_later(event: dict) -> None:
 
 @app.post("/webhook")
 async def webhook(request: Request, tasks: BackgroundTasks):
-    raw = await request.body()
-    # ... same signature check as above ...
-    event = json.loads(raw)
+    event = await verified_event(request)
     if event["event"] != "posted":
         return Response(status_code=204)
     tasks.add_task(reply_later, event)
@@ -113,6 +109,28 @@ async def webhook(request: Request, tasks: BackgroundTasks):
 ```
 
 `event["reply"]` already holds `channel_id` and `root_id`, so it can be spread straight into the request.
+
+## Standard Webhooks receivers
+
+Any receiver that implements [Standard Webhooks](https://www.standardwebhooks.com/) accepts the gateway's deliveries as they are. No adapter is needed.
+
+1. Generate a secret: `echo "whsec_$(openssl rand -base64 32)"`.
+2. Configure the same secret on the receiver as the sender's signing secret.
+3. Route or filter on the event type: the payload's `type` field, equal to `event` (e.g. `posted`). Receivers that let filters read the body can use fields such as `/post/text` or `/sender/username`.
+
+Such receivers usually accept with an empty `2xx` and no reply text, so replies are asynchronous: the code behind the receiver posts them through the gateway's [HTTP API](replying.md#asynchronous-replies), with the payload's `reply` object as the destination. It needs `API_TOKEN` and must be able to reach `HTTP_PORT`.
+
+```bash
+WEBHOOK_URL=https://receiver.example.com/hooks/abc123
+WEBHOOK_SECRET=whsec_...          # the same value as on the receiver
+REPLY_FROM_RESPONSE=false
+TYPING_INDICATOR=false
+ACK_REACTION=eyes                 # marks the message when the receiver accepts it
+HTTP_PORT=8080
+API_TOKEN=...
+```
+
+Retries carry the same `webhook-id` with a new timestamp and signature, so a receiver that deduplicates on it does not process a delivery twice.
 
 ## n8n
 
@@ -139,7 +157,7 @@ For workflows that run longer than `WEBHOOK_TIMEOUT_MS`, respond with an empty `
 
 Platforms such as AWS Lambda, Cloud Run, Vercel or Cloudflare Workers work well as receivers: the gateway holds the WebSocket and the function only handles short HTTP requests. Keep these in mind:
 
-- **Raw body:** verify the signature on the raw body. Some frameworks parse JSON before your code runs; look for the raw-body option.
+- **Raw body:** verify the [signature](webhook-payload.md#signature) on the raw body. Some frameworks parse JSON before your code runs; look for the raw-body option.
 - **Cold starts:** raise `WEBHOOK_TIMEOUT_MS` if the first request after a pause is slow, or deduplicate on `X-Gateway-Delivery` so retries are harmless.
 - **Background work:** many platforms stop the function once it responds. For asynchronous replies, use the platform's background or queue mechanism instead of returning `202` and continuing in the same invocation.
 

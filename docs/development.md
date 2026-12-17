@@ -21,7 +21,7 @@ src/
   emoji.js        normalizeEmojiName(): validates reaction names
   users.js        resolveUsernames(): ALLOWED_USERS to ids at startup
   gateway.js      createGateway(): filters, payload, typing, synchronous reply
-  webhook.js      createWebhook(): signing, timeout, retries; sign()
+  webhook.js      createWebhook(): Standard Webhooks signing, timeout, retries; sign(), decodeSecret()
   http.js         createApiServer(): the optional HTTP API
   log.js          makeLogger(level), silentLogger
 examples/
@@ -35,7 +35,7 @@ e2e/
 test/
   config.test.js    configuration parsing and validation
   gateway.test.js   filtering, payload shape, replies
-  webhook.test.js   headers, signature, retries, timeout
+  webhook.test.js   headers, signature (incl. the spec's test vector), retries, timeout
   http.test.js      API routes, auth, validation, error mapping
   users.test.js     username resolution
 docs/               this documentation

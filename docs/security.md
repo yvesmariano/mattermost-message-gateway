@@ -12,7 +12,7 @@ The gateway handles three secrets:
 
 Guidelines:
 
-- Generate `WEBHOOK_SECRET` and `API_TOKEN` randomly, for example with `openssl rand -hex 32`. Use different values for each.
+- Generate `WEBHOOK_SECRET` with `echo "whsec_$(openssl rand -base64 32)"` (the gateway refuses other formats) and `API_TOKEN` with `openssl rand -hex 32`. Never reuse one value for both.
 - Keep `.env` out of version control (it is in `.gitignore`) and readable only by the user that runs the gateway (`chmod 600 .env`).
 - In production, prefer your platform's secret storage over files.
 - If a token is exposed (pasted in a chat, committed, shown in a screenshot), rotate it. See [Deployment](deployment.md#upgrades-and-token-rotation).
@@ -33,9 +33,9 @@ The gateway can only see and do what its account can:
 
 ## Verifying webhook requests
 
-Set `WEBHOOK_SECRET` and verify `X-Gateway-Signature` on every request. Without the check, anyone who learns the webhook URL can send fake messages to your receiver, and through it to your model.
+Set `WEBHOOK_SECRET` and verify the `webhook-signature` header on every request. The gateway signs following [Standard Webhooks](https://www.standardwebhooks.com/), so the official libraries can do the check. Without the check, anyone who learns the webhook URL can send fake messages to your receiver, and through it to your model.
 
-- Verify against the **raw body**, compare in **constant time**, and **reject stale timestamps** (older than about five minutes). Working code for Node.js, Python and Go is in [Webhook payload](webhook-payload.md#signature).
+- Verify against the **raw body**, compare in **constant time**, and **reject stale timestamps** (older than about five minutes). The official libraries do all three. Working code for Node.js, Python and Go is in [Webhook payload](webhook-payload.md#signature).
 - If the receiver cannot compute HMACs (some no-code tools), protect the URL with a static header through `WEBHOOK_HEADERS` and use HTTPS so the header cannot be read in transit.
 - Use `https://` for `WEBHOOK_URL` whenever the receiver is not on the same private network. The payload carries message contents.
 

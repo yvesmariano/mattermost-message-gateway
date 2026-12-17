@@ -11,6 +11,7 @@ Every payload starts with the same fields:
 | `version` | number | Payload format version. Currently `1`. It changes only on breaking changes; new fields can appear without a version bump. |
 | `id` | string (UUID) | Delivery id. The same on every retry of this delivery. |
 | `event` | string | Mattermost WebSocket event name, e.g. `posted` |
+| `type` | string | Same as `event`. Present for [Standard Webhooks](https://www.standardwebhooks.com/) receivers, which route on `type`. |
 | `timestamp` | number | When the gateway built the payload, in milliseconds since the epoch |
 | `account` | object | The account the gateway runs as: `{ "id", "username" }` |
 
@@ -21,6 +22,7 @@ Every payload starts with the same fields:
   "version": 1,
   "id": "9b2c0e8e-6f0a-4c39-9a57-3f1f6c1d2b7a",
   "event": "posted",
+  "type": "posted",
   "timestamp": 1765900000000,
   "account": { "id": "tqn11fmt...", "username": "assistant" },
   "reason": "mention",
@@ -101,6 +103,7 @@ Events other than `posted`, when listed in `FORWARD_EVENTS`, are forwarded unfil
   "version": 1,
   "id": "…",
   "event": "reaction_added",
+  "type": "reaction_added",
   "timestamp": 1765900000000,
   "account": { "id": "…", "username": "assistant" },
   "data": { "reaction": "{\"user_id\":\"…\",\"post_id\":\"…\",\"emoji_name\":\"+1\"}" },
@@ -119,66 +122,119 @@ As in the Mattermost WebSocket API, some values inside `data` are JSON-encoded s
 | `X-Gateway-Event` | `posted` | Same as `event` |
 | `X-Gateway-Delivery` | `9b2c0e8e-…` | Same as `id` |
 | `X-Gateway-Attempt` | `1` | Attempt number, starting at 1 |
-| `X-Gateway-Timestamp` | `1765900000` | Unix time in **seconds** when this attempt was sent |
-| `X-Gateway-Signature` | `sha256=5d1f…` | Only when `WEBHOOK_SECRET` is set |
+| `webhook-id` | `9b2c0e8e-…` | Same as `id`; unchanged on retries |
+| `webhook-timestamp` | `1765900000` | Unix time in **seconds** when this attempt was sent |
+| `webhook-signature` | `v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=` | Only when `WEBHOOK_SECRET` is set |
 
 Headers from `WEBHOOK_HEADERS` are added too. Use them for your own names (such as `Authorization` or `X-Api-Key`), not to replace the headers above.
 
 ## Signature
 
-```
-X-Gateway-Signature = "sha256=" + hex(HMAC_SHA256(WEBHOOK_SECRET, X-Gateway-Timestamp + "." + raw_body))
+Deliveries are signed following the [Standard Webhooks](https://www.standardwebhooks.com/) specification, so any receiver that supports it (for example code using the official `standardwebhooks` libraries) verifies them without custom code.
+
+`WEBHOOK_SECRET` must be `whsec_` followed by 24 to 64 random bytes in base64. Generate one with:
+
+```bash
+echo "whsec_$(openssl rand -base64 32)"
 ```
 
-To verify:
+The signing key is the base64-decoded part after `whsec_`, not the text of the secret. The signature is:
+
+```
+webhook-signature = "v1," + base64(HMAC_SHA256(key, webhook-id + "." + webhook-timestamp + "." + raw_body))
+```
+
+### With the official libraries
+
+The libraries check the signature and the timestamp, and return the parsed payload. They take the secret exactly as configured, `whsec_` included.
+
+Node.js (`npm install standardwebhooks`):
+
+```js
+import { Webhook } from "standardwebhooks";
+
+const wh = new Webhook(process.env.WEBHOOK_SECRET);
+const payload = wh.verify(rawBody, headers); // throws if the signature is invalid or stale
+```
+
+Python (`pip install standardwebhooks`):
+
+```python
+from standardwebhooks.webhooks import Webhook
+
+wh = Webhook(os.environ["WEBHOOK_SECRET"])
+payload = wh.verify(raw_body, headers)  # raises if the signature is invalid or stale
+```
+
+Libraries for Go, Ruby, PHP, Java, C#, Rust and others are listed at [standardwebhooks.com](https://www.standardwebhooks.com/).
+
+### By hand
 
 1. Read the raw request body as bytes, **before** parsing JSON. Re-serializing the parsed object produces different bytes and a different signature.
-2. Compute the expected signature with the timestamp header and the raw body.
-3. Compare in constant time.
-4. Reject timestamps more than a few minutes away from your clock (300 seconds is a sensible window). This stops replays of captured requests.
+2. Reject timestamps more than a few minutes away from your clock (300 seconds is a sensible window). This stops replays of captured requests.
+3. Decode the key from the base64 after `whsec_` and compute the HMAC of `webhook-id`, `webhook-timestamp` and the raw body, joined by `.`.
+4. `webhook-signature` may hold several space-separated `v1,<base64>` values. Accept the request when one of them matches, compared in constant time.
 
-The timestamp is refreshed on every attempt, so a retry carries a new timestamp and a new signature.
+The timestamp is refreshed on every attempt, so a retry carries the same `webhook-id` with a new timestamp and a new signature.
 
 Node.js:
 
 ```js
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export function isValidSignature(secret, timestamp, rawBody, signature) {
-  const expected = "sha256=" + createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
-  const fresh = Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300;
-  return fresh && typeof signature === "string" && signature.length === expected.length
-    && timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+export function isValidSignature(secret, headers, rawBody) {
+  const id = headers["webhook-id"] || "";
+  const ts = headers["webhook-timestamp"] || "";
+  if (!/^\d+$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false;
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
+  const expected = createHmac("sha256", key).update(`${id}.${ts}.`).update(rawBody).digest();
+  return (headers["webhook-signature"] || "").split(" ").some((entry) => {
+    const [version, sig] = entry.split(",");
+    const got = Buffer.from(sig || "", "base64");
+    return version === "v1" && got.length === expected.length && timingSafeEqual(got, expected);
+  });
 }
 ```
 
 Python:
 
 ```python
-import hashlib, hmac, time
+import base64, hashlib, hmac, time
 
-def is_valid_signature(secret: str, timestamp: str, raw_body: bytes, signature: str | None) -> bool:
-    expected = "sha256=" + hmac.new(secret.encode(), timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
-    try:
-        fresh = abs(time.time() - int(timestamp)) <= 300
-    except ValueError:
+def is_valid_signature(secret: str, headers, raw_body: bytes) -> bool:
+    msg_id = headers.get("webhook-id", "")
+    ts = headers.get("webhook-timestamp", "")
+    if not ts.isdigit() or abs(time.time() - int(ts)) > 300:
         return False
-    return fresh and hmac.compare_digest(expected, signature or "")
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    mac = hmac.new(key, f"{msg_id}.{ts}.".encode() + raw_body, hashlib.sha256)
+    expected = "v1," + base64.b64encode(mac.digest()).decode()
+    return any(hmac.compare_digest(entry, expected) for entry in headers.get("webhook-signature", "").split(" "))
 ```
 
 Go:
 
 ```go
-func validSignature(secret, timestamp string, rawBody []byte, signature string) bool {
+func validSignature(secret string, h http.Header, rawBody []byte) bool {
+    id, timestamp := h.Get("webhook-id"), h.Get("webhook-timestamp")
     ts, err := strconv.ParseInt(timestamp, 10, 64)
     if err != nil || math.Abs(float64(time.Now().Unix()-ts)) > 300 {
         return false
     }
-    mac := hmac.New(sha256.New, []byte(secret))
-    mac.Write([]byte(timestamp + "."))
+    key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secret, "whsec_"))
+    if err != nil {
+        return false
+    }
+    mac := hmac.New(sha256.New, key)
+    mac.Write([]byte(id + "." + timestamp + "."))
     mac.Write(rawBody)
-    expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))
-    return hmac.Equal([]byte(expected), []byte(signature))
+    expected := "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))
+    for _, entry := range strings.Split(h.Get("webhook-signature"), " ") {
+        if hmac.Equal([]byte(entry), []byte(expected)) {
+            return true
+        }
+    }
+    return false
 }
 ```
 

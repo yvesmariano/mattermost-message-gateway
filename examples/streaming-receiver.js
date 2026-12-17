@@ -12,7 +12,7 @@
 // reply is finished.
 //
 // Gateway:  HTTP_PORT=8080 API_TOKEN=... ACK_REACTION=eyes TYPING_INDICATOR=false
-// Receiver: WEBHOOK_SECRET=... API_TOKEN=... GATEWAY_URL=http://localhost:8080 PORT=3000 \
+// Receiver: WEBHOOK_SECRET=whsec_... API_TOKEN=... GATEWAY_URL=http://localhost:8080 PORT=3000 \
 //           ACK_REACTION=eyes REPLY_DELAY_MS=5000 node examples/streaming-receiver.js
 import http from "node:http";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -47,14 +47,21 @@ async function* generateReply(event) {
   }
 }
 
-function isValidSignature(timestamp, rawBody, signature) {
+// Standard Webhooks verification (https://www.standardwebhooks.com/). The
+// official "standardwebhooks" package does the same in one call.
+function isValidSignature(headers, rawBody) {
   if (!SECRET) return true;
-  const expected = Buffer.from(
-    "sha256=" + createHmac("sha256", SECRET).update(`${timestamp}.`).update(rawBody).digest("hex"),
-  );
-  const got = Buffer.from(signature || "");
-  const fresh = Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300;
-  return fresh && got.length === expected.length && timingSafeEqual(got, expected);
+  const id = headers["webhook-id"] || "";
+  const ts = headers["webhook-timestamp"] || "";
+  if (!/^\d+$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false;
+  const key = Buffer.from(SECRET.replace(/^whsec_/, ""), "base64");
+  const expected = createHmac("sha256", key).update(`${id}.${ts}.`).update(rawBody).digest();
+  // The header may hold several space-separated "v1,<base64>" signatures; one must match.
+  return (headers["webhook-signature"] || "").split(" ").some((entry) => {
+    const [version, sig] = entry.split(",");
+    const got = Buffer.from(sig || "", "base64");
+    return version === "v1" && got.length === expected.length && timingSafeEqual(got, expected);
+  });
 }
 
 async function gateway(method, path, body) {
@@ -128,7 +135,7 @@ http
     for await (const c of req) chunks.push(c);
     const raw = Buffer.concat(chunks);
 
-    if (!isValidSignature(req.headers["x-gateway-timestamp"], raw, req.headers["x-gateway-signature"])) {
+    if (!isValidSignature(req.headers, raw)) {
       return res.writeHead(401).end("invalid signature");
     }
 

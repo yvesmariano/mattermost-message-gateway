@@ -64,7 +64,7 @@ The gateway cannot connect to `WEBHOOK_URL`. Common causes: the receiver is not 
 The receiver took too long. Answer faster, raise `WEBHOOK_TIMEOUT_MS`, or switch to [asynchronous replies](replying.md#asynchronous-replies).
 
 **`Webhook returned HTTP 401` or `403`**
-The receiver rejected the request. Check that both sides use the same `WEBHOOK_SECRET`, that the receiver verifies the **raw** body, that the clocks of both machines are in sync (signatures older than five minutes are usually rejected), or that `WEBHOOK_HEADERS` carries what the receiver expects.
+The receiver rejected the request. Check that both sides use the same `WEBHOOK_SECRET`, that the receiver verifies the [Standard Webhooks](webhook-payload.md#signature) signature (`webhook-*` headers, key decoded from the base64 after `whsec_`) on the **raw** body, that the clocks of both machines are in sync (signatures older than five minutes are usually rejected), or that `WEBHOOK_HEADERS` carries what the receiver expects.
 
 **`Webhook returned HTTP 404`**
 Wrong path in `WEBHOOK_URL`. For n8n, use the **Production URL** and make sure the workflow is active.

@@ -14,6 +14,7 @@ test("applies defaults", () => {
   assert.equal(c.trigger, "mention_or_direct");
   assert.deepEqual(c.forwardEvents, ["posted"]);
   assert.deepEqual(c.webhookHeaders, {});
+  assert.equal(c.webhookSecret, null);
   assert.equal(c.webhookTimeoutMs, 30000);
   assert.equal(c.webhookMaxRetries, 3);
   assert.equal(c.replyFromResponse, true);
@@ -53,6 +54,17 @@ test("parses lists, numbers, booleans and headers", () => {
   assert.equal(c.httpPort, 8080);
 });
 
+test("WEBHOOK_SECRET must be a Standard Webhooks secret, and errors never echo it", () => {
+  const secret = "whsec_" + Buffer.from("fake-secret-for-config-tests-01!").toString("base64");
+  assert.equal(loadConfig({ ...base, WEBHOOK_SECRET: ` ${secret} ` }).webhookSecret, secret);
+  for (const bad of ["change-me-not-a-real-secret", "whsec_short", Buffer.alloc(32, 1).toString("base64")]) {
+    assert.throws(
+      () => loadConfig({ ...base, WEBHOOK_SECRET: bad }),
+      (err) => /WEBHOOK_SECRET must be "whsec_"/.test(err.message) && !err.message.includes(bad),
+    );
+  }
+});
+
 test("INCLUDE_THREAD accepts true, replies and false", () => {
   assert.equal(loadConfig({ ...base, INCLUDE_THREAD: "true" }).includeThread, "always");
   assert.equal(loadConfig({ ...base, INCLUDE_THREAD: "always" }).includeThread, "always");
@@ -73,6 +85,7 @@ test("reports every error in a single message", () => {
         WEBHOOK_HEADERS: "[1]",
         ACK_REACTION: "olhinho 👀",
         HTTP_PORT: "8080",
+        WEBHOOK_SECRET: "change-me",
       }),
     (err) => {
       for (const s of [
@@ -85,6 +98,7 @@ test("reports every error in a single message", () => {
         "WEBHOOK_HEADERS must be a JSON object",
         "ACK_REACTION must be an emoji name",
         "API_TOKEN is required",
+        "WEBHOOK_SECRET must be",
       ]) {
         assert.ok(err.message.includes(s), `missing: ${s}\n${err.message}`);
       }

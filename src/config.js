@@ -1,5 +1,6 @@
 // All configuration comes from environment variables. No secrets live in the code.
 import { normalizeEmojiName } from "./emoji.js";
+import { decodeSecret } from "./webhook.js";
 
 // loadConfig takes the environment as a parameter so it can be tested.
 
@@ -106,6 +107,18 @@ export function loadConfig(env = process.env) {
     return normalized;
   };
 
+  // Standard Webhooks secret. The value itself never goes into an error message.
+  const webhookSecret = () => {
+    const v = get("WEBHOOK_SECRET");
+    if (v === undefined) return null;
+    if (!decodeSecret(v)) {
+      errors.push(
+        'WEBHOOK_SECRET must be "whsec_" followed by 24 to 64 random bytes in base64; generate one with: echo "whsec_$(openssl rand -base64 32)"',
+      );
+    }
+    return v;
+  };
+
   const httpPort = get("HTTP_PORT") === undefined ? null : int("HTTP_PORT", null, { min: 0 });
 
   const config = {
@@ -115,7 +128,7 @@ export function loadConfig(env = process.env) {
 
     // Destination webhook
     webhookUrl: url("WEBHOOK_URL", { req: true }),
-    webhookSecret: get("WEBHOOK_SECRET") || null,
+    webhookSecret: webhookSecret(),
     webhookHeaders: headers(),
     webhookTimeoutMs: int("WEBHOOK_TIMEOUT_MS", 30_000, { min: 1 }),
     webhookMaxRetries: int("WEBHOOK_MAX_RETRIES", 3),

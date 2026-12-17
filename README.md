@@ -34,6 +34,7 @@ A small gateway that listens to Mattermost over WebSocket, picks the messages yo
 git clone <repository-url> && cd mattermost-message-gateway
 npm install
 cp .env.example .env   # set MATTERMOST_URL, MATTERMOST_TOKEN, WEBHOOK_URL, WEBHOOK_SECRET
+                       # (WEBHOOK_SECRET: echo "whsec_$(openssl rand -base64 32)")
 
 # terminal 1: a test receiver that verifies the signature and echoes messages back
 WEBHOOK_SECRET=<same as .env> npm run example:echo
@@ -51,6 +52,7 @@ Then write `@youraccount hello` in a channel the account belongs to. The full wa
   "version": 1,
   "id": "9b2c0e8e-6f0a-4c39-9a57-3f1f6c1d2b7a",
   "event": "posted",
+  "type": "posted",
   "reason": "mention",
   "post": { "id": "p1...", "thread_id": "p1...", "message": "@assistant status?", "text": "status?", "...": "..." },
   "channel": { "id": "c1...", "type": "O", "name": "town-square", "team_id": "t1..." },
@@ -75,7 +77,7 @@ Full schema, headers and signature verification: [Webhook payload](docs/webhook-
 | `MATTERMOST_URL` | Server address, e.g. `https://chat.example.com` (required) |
 | `MATTERMOST_TOKEN` | Bot account token or personal access token (required) |
 | `WEBHOOK_URL` | Where events are delivered (required) |
-| `WEBHOOK_SECRET` | Signs every delivery with HMAC-SHA256 (recommended) |
+| `WEBHOOK_SECRET` | Signs every delivery following [Standard Webhooks](https://www.standardwebhooks.com/) (recommended). Format `whsec_…`: `echo "whsec_$(openssl rand -base64 32)"` |
 | `TRIGGER` | `mention`, `direct`, `mention_or_direct` (default) or `all` |
 | `FOLLOW_THREADS` | Keep answering in threads where the account was mentioned (default `true`) |
 | `ALLOWED_USERS` | Only answer these usernames, e.g. `joao,maria` (default: everyone) |

@@ -4,7 +4,8 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startFakeMattermost, startGateway, startProcess, freePort, waitFor } from "./helpers.js";
 
-const SECRET = "e2e-webhook-secret";
+// Obviously fake 32 bytes, in the Standard Webhooks secret format.
+const SECRET = "whsec_" + Buffer.from("fake-e2e-webhook-secret-32-bytes").toString("base64");
 const API_TOKEN = "e2e-api-token";
 const REPLY_DELAY_MS = 1000;
 let mm, receiver, gw, apiUrl;

@@ -54,6 +54,8 @@ export function createGateway({ client, me, webhook, config, log }) {
       version: PAYLOAD_VERSION,
       id: randomUUID(),
       event,
+      // Same as event. Standard Webhooks receivers route on "type".
+      type: event,
       timestamp: Date.now(),
       account: { id: me.id, username: me.username },
     };
