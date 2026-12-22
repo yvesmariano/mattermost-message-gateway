@@ -19,8 +19,8 @@ src/
   mattermost.js   MattermostClient: REST helpers and the event WebSocket
   errors.js       MattermostError (carries the HTTP status)
   emoji.js        normalizeEmojiName(): validates reaction names
-  thread.js       createThreadFormatter(): the entries of `thread`
-  users.js        resolveUsernames(): ALLOWED_USERS to ids at startup
+  thread.js       createThreadFormatter(): the entries of `thread`; formatFile()
+  users.js        resolveUsernames(): ALLOWED_USERS to ids at startup; publicUser() for the API
   gateway.js      createGateway(): filters, payload, typing, synchronous reply
   webhook.js      createWebhook(): Standard Webhooks signing, timeout, retries; sign(), decodeSecret()
   http.js         createApiServer(): the optional HTTP API
@@ -33,6 +33,7 @@ e2e/
   helpers.js                 fake Mattermost (REST + WebSocket), process helpers
   echo.test.js               synchronous replies with the echo receiver
   streaming.test.js          HTTP API, 👀 reaction, delayed streamed replies
+  api.test.js                HTTP API: delete, upload, ephemeral, direct channels, users
   threads-and-users.test.js  FOLLOW_THREADS and ALLOWED_USERS
   include-thread.test.js     INCLUDE_THREAD=replies with an in-process receiver
   ack-mode.test.js           ACK_MODE=no_reply with a receiver that answers an empty 200
@@ -110,7 +111,7 @@ The payload is a public contract, versioned by its `version` field.
 
 ### Adding an API route
 
-Add an entry to the `routes` array in `src/http.js` with `method`, a `path` regular expression and a `handle(req, match)` function that returns `[status, body]`. Throw `HttpError` for client errors. Routes require `API_TOKEN` unless they set `auth: false`. Add tests to `http.test.js` and document the route in [Replying](replying.md).
+Add an entry to the `routes` array in `src/http.js` with `method`, a `path` regular expression and a `handle(req, match, url)` function that returns `[status, body]` (`url` is the parsed request URL, for query parameters). Throw `HttpError` for client errors. Routes require `API_TOKEN` unless they set `auth: false`. Add tests to `http.test.js` and document the route in [Replying](replying.md).
 
 ## Commit and pull request checklist
 

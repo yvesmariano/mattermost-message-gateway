@@ -20,6 +20,7 @@ test("applies defaults", () => {
   assert.equal(c.replyFromResponse, true);
   assert.equal(c.includeThread, "replies");
   assert.equal(c.httpPort, null);
+  assert.equal(c.apiMaxUploadBytes, 104857600);
   assert.equal(c.ackReaction, null);
   assert.equal(c.ackMode, "accepted");
   assert.equal(c.followThreads, true);
@@ -44,8 +45,10 @@ test("parses lists, numbers, booleans and headers", () => {
     WEBHOOK_HEADERS: '{"Authorization":"Bearer x"}',
     HTTP_PORT: "8080",
     API_TOKEN: "k",
+    API_MAX_UPLOAD_BYTES: "1048576",
     ACK_REACTION: ":Eyes:",
   });
+  assert.equal(c.apiMaxUploadBytes, 1048576);
   assert.equal(c.ackReaction, "eyes");
   assert.deepEqual(c.forwardEvents, ["posted", "reaction_added"]);
   assert.deepEqual(c.allowedChannelIds, ["a", "b"]);
@@ -93,6 +96,7 @@ test("reports every error in a single message", () => {
         ACK_REACTION: "olhinho 👀",
         HTTP_PORT: "8080",
         WEBHOOK_SECRET: "change-me",
+        API_MAX_UPLOAD_BYTES: "0",
       }),
     (err) => {
       for (const s of [
@@ -106,6 +110,7 @@ test("reports every error in a single message", () => {
         "ACK_REACTION must be an emoji name",
         "API_TOKEN is required",
         "WEBHOOK_SECRET must be",
+        "API_MAX_UPLOAD_BYTES must be an integer >= 1",
       ]) {
         assert.ok(err.message.includes(s), `missing: ${s}\n${err.message}`);
       }

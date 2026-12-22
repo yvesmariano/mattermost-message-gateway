@@ -126,6 +126,46 @@ describe("mattermost-gateway-api script", () => {
     assert.match(again.stderr, /already exists/);
   });
 
+  test("upload, post with the file, then delete the post", async () => {
+    const path = join(dir, "notes.txt");
+    writeFileSync(path, "release notes\n");
+
+    const uploaded = await run(API_SCRIPT, ["upload", path, "--channel", CHANNEL, "--name", "release.txt"], { env });
+    assert.equal(uploaded.code, 0, uploaded.stderr);
+    const file = JSON.parse(uploaded.stdout);
+    assert.equal(file.name, "release.txt");
+    assert.equal(file.size, 14);
+    assert.deepEqual(mm.state.uploads.at(-1).data, Buffer.from("release notes\n"));
+
+    const posted = await run(API_SCRIPT, ["post", "--channel", CHANNEL, "--message", "notes", "--file-ids", file.id], { env });
+    assert.equal(posted.code, 0, posted.stderr);
+    const { id } = JSON.parse(posted.stdout);
+
+    const deleted = await run(API_SCRIPT, ["delete", id], { env });
+    assert.equal(deleted.code, 0, deleted.stderr);
+    assert.ok(mm.state.deleted.some((d) => d.id === id));
+  });
+
+  test("user, dm and ephemeral", async () => {
+    const user = await run(API_SCRIPT, ["user", "@maria"], { env });
+    assert.equal(user.code, 0, user.stderr);
+    const maria = JSON.parse(user.stdout);
+    assert.equal(maria.username, "maria");
+    assert.equal("email" in maria, false);
+
+    const dm = await run(API_SCRIPT, ["dm", "@maria"], { env });
+    assert.equal(dm.code, 0, dm.stderr);
+    assert.equal(JSON.parse(dm.stdout).name, [mm.me.id, maria.id].sort().join("__"));
+
+    const eph = await run(API_SCRIPT, ["ephemeral", "--channel", CHANNEL, "--user", maria.id, "--message", "only you"], { env });
+    assert.equal(eph.code, 0, eph.stderr);
+    assert.ok(mm.state.ephemeral.some((e) => e.user_id === maria.id && e.post.message === "only you"));
+
+    const ghost = await run(API_SCRIPT, ["user", "@ghost"], { env });
+    assert.equal(ghost.code, 1);
+    assert.match(ghost.stderr, /404/);
+  });
+
   test("errors exit 1 and never print the token", async () => {
     const wrong = await run(API_SCRIPT, ["post", "--channel", CHANNEL, "--message", "x"], {
       env: { ...env, API_TOKEN: "wrong-token-value" },

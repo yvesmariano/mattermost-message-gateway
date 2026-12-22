@@ -31,14 +31,12 @@ export class MattermostClient extends EventEmitter {
       },
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new MattermostError(`Mattermost ${method} ${path} -> ${res.status} ${text}`, res.status);
-    }
+    await ensureOk(res, method, path);
     return res.status === 204 ? null : res.json();
   }
 
-  // Also remembers the account id, which the reaction endpoints need.
+  // Also remembers the account id, which the reaction and direct channel
+  // endpoints need.
   async getMe() {
     const me = await this.api("GET", "/users/me");
     this.userId = me.id;
@@ -47,6 +45,10 @@ export class MattermostClient extends EventEmitter {
 
   getUser(userId) {
     return this.api("GET", `/users/${userId}`);
+  }
+
+  getUserByUsername(username) {
+    return this.api("GET", `/users/username/${encodeURIComponent(username)}`);
   }
 
   // Users that exist among the given usernames (unknown ones are left out).
@@ -70,16 +72,30 @@ export class MattermostClient extends EventEmitter {
     const res = await fetch(`${this.url}/api/v4${path}`, {
       headers: { Authorization: `Bearer ${this.token}` },
     });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new MattermostError(`Mattermost GET ${path} -> ${res.status} ${text}`, res.status);
-    }
+    await ensureOk(res, "GET", path);
     return {
       body: res.body,
       contentType: res.headers.get("content-type") || "application/octet-stream",
       contentLength: res.headers.get("content-length"),
       contentDisposition: res.headers.get("content-disposition"),
     };
+  }
+
+  // Uploads one file for later use in a post's file_ids. body is streamed to
+  // Mattermost as it arrives (any async iterable of bytes); contentLength,
+  // when known, is passed on. Returns the stored file info.
+  async uploadFile({ channelId, filename, body, contentLength }) {
+    const path = `/files?${new URLSearchParams({ channel_id: channelId, filename })}`;
+    const headers = {
+      Authorization: `Bearer ${this.token}`,
+      // Not multipart: Mattermost then reads the whole body as the file.
+      "Content-Type": "application/octet-stream",
+    };
+    if (contentLength) headers["Content-Length"] = String(contentLength);
+    const res = await fetch(`${this.url}/api/v4${path}`, { method: "POST", headers, body, duplex: "half" });
+    await ensureOk(res, "POST", "/files");
+    const data = await res.json();
+    return data.file_infos[0];
   }
 
   createPost({ channelId, message, rootId, props, fileIds }) {
@@ -95,6 +111,23 @@ export class MattermostClient extends EventEmitter {
     if (message !== undefined) body.message = message;
     if (props !== undefined) body.props = props;
     return this.api("PUT", `/posts/${postId}/patch`, body);
+  }
+
+  deletePost(postId) {
+    return this.api("DELETE", `/posts/${postId}`);
+  }
+
+  // A post only userId sees, until they reload. Needs the system-wide
+  // create_post_ephemeral permission, which no role has by default.
+  createEphemeralPost({ userId, channelId, message, rootId, props }) {
+    const post = { channel_id: channelId, message, root_id: rootId || "" };
+    if (props) post.props = props;
+    return this.api("POST", "/posts/ephemeral", { user_id: userId, post });
+  }
+
+  // The direct channel between the account and userId, created if needed.
+  createDirectChannel(userId) {
+    return this.api("POST", "/channels/direct", [this.userId, userId]);
   }
 
   addReaction(postId, emojiName) {
@@ -164,4 +197,10 @@ export class MattermostClient extends EventEmitter {
     clearInterval(this.pingTimer);
     this.ws?.close();
   }
+}
+
+async function ensureOk(res, method, path) {
+  if (res.ok) return;
+  const text = await res.text().catch(() => "");
+  throw new MattermostError(`Mattermost ${method} ${path} -> ${res.status} ${text}`, res.status);
 }

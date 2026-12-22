@@ -56,6 +56,7 @@ async function main() {
       apiToken: config.apiToken,
       formatThread,
       threadMaxPosts: config.threadMaxPosts,
+      maxUploadBytes: config.apiMaxUploadBytes,
       log,
     });
     server.listen(config.httpPort, config.httpHost, () => {

@@ -108,6 +108,10 @@ That is `FOLLOW_THREADS` (on by default): once the account is mentioned in a thr
 | `400 channel_id is required (string)` | Send a JSON body with `Content-Type: application/json` and the required fields |
 | `403` from `POST /v1/posts` | The account is not a member of the channel |
 | `404` from `PATCH /v1/posts/:id` | The post does not exist or the account cannot see it |
+| `403` from `DELETE /v1/posts/:id` | The post belongs to someone else and the account lacks `delete_others_posts`, or users may not delete their own posts on this server |
+| `403` from `POST /v1/posts/ephemeral` | The account lacks the `create_post_ephemeral` permission, which no role has by default. See [Replying](replying.md#post-v1postsephemeral). |
+| `413` from `POST /v1/files` | The file is larger than `API_MAX_UPLOAD_BYTES`, or than Mattermost's **Maximum File Size** |
+| `415` from `POST /v1/files` | The upload was sent as `multipart/form-data` (for example `curl -F`). Send the raw bytes: `curl --data-binary @file` |
 | `503` from `/healthz` | The WebSocket is disconnected; see [The WebSocket keeps reconnecting](#the-websocket-keeps-reconnecting) |
 
 ## "typing..." stays on or never shows

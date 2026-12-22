@@ -93,6 +93,7 @@ Filters only apply to `posted`. Other events in `FORWARD_EVENTS` are forwarded u
 | `HTTP_PORT` | off | Turns on the API on this port. `0` picks a random free port (useful in tests). |
 | `HTTP_HOST` | `0.0.0.0` | Address to bind. Use `127.0.0.1` when the receiver runs on the same host. |
 | `API_TOKEN` | — | Bearer token the API requires. Mandatory when `HTTP_PORT` is set. |
+| `API_MAX_UPLOAD_BYTES` | `104857600` (100 MiB) | Largest file `POST /v1/files` accepts, in bytes. Larger uploads get `413`. Mattermost's own **Maximum File Size** still applies. |
 
 ## Logging
 

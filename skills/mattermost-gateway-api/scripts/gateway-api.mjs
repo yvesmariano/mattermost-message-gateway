@@ -8,17 +8,22 @@
 //   health                                         WebSocket status (no token needed)
 //   post --channel <id> [--root <id>] --message <text|->  [--props <json>] [--file-ids <a,b>]
 //   edit <post_id> [--message <text|->] [--props <json>]
+//   delete <post_id>
+//   ephemeral --channel <id> --user <user_id> [--root <id>] --message <text|->
 //   thread <post_id> [--text]                      JSON by default; --text prints "username: message" lines
 //   download <file_id> [--out <path>] [--force]    Saves an attachment; never overwrites without --force
+//   upload <path> --channel <id> [--name <filename>]   Returns the file id to pass to post --file-ids
 //   react <post_id> <emoji>
 //   unreact <post_id> <emoji>
 //   typing --channel <id> [--parent <root_id>]
+//   dm <user_id|@username>                         Opens (or gets) the direct channel with a user
+//   user <user_id|@username>
 //
 // "--message -" reads the text from stdin, which avoids shell quoting for
 // multi-line Markdown. Results go to stdout as JSON; errors go to stderr and
 // the exit code is 1. The token is never printed.
 import { parseArgs } from "node:util";
-import { createWriteStream, existsSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { Readable } from "node:stream";
@@ -29,11 +34,16 @@ const USAGE = `Usage: node gateway-api.mjs <command> [options]
   health
   post --channel <id> [--root <id>] --message <text|-> [--props <json>] [--file-ids <a,b>]
   edit <post_id> [--message <text|->] [--props <json>]
+  delete <post_id>
+  ephemeral --channel <id> --user <user_id> [--root <id>] --message <text|->
   thread <post_id> [--text]
   download <file_id> [--out <path>] [--force]
+  upload <path> --channel <id> [--name <filename>]
   react <post_id> <emoji>
   unreact <post_id> <emoji>
   typing --channel <id> [--parent <root_id>]
+  dm <user_id|@username>
+  user <user_id|@username>
 
 Environment: GATEWAY_URL (default http://localhost:8080), API_TOKEN (required except for health)`;
 
@@ -70,19 +80,26 @@ function jsonArg(name, value) {
 
 const emoji = (name) => name.trim().replace(/^:(.*):$/, "$1");
 
-async function call(method, path, { body, auth = true, raw = false } = {}) {
+// body is sent as JSON; upload sends a file stream with its length instead.
+async function call(method, path, { body, upload, auth = true, raw = false } = {}) {
   if (auth && !API_TOKEN) fail("API_TOKEN is not set");
   const headers = {};
   if (auth) headers.Authorization = `Bearer ${API_TOKEN}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (upload) {
+    headers["Content-Type"] = "application/octet-stream";
+    headers["Content-Length"] = String(upload.size);
+  }
 
   let res;
   try {
     res = await fetch(GATEWAY_URL + path, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(60_000),
+      body: upload ? upload.stream : body === undefined ? undefined : JSON.stringify(body),
+      duplex: upload ? "half" : undefined,
+      // Large uploads can take a while; everything else should be quick.
+      signal: upload ? undefined : AbortSignal.timeout(60_000),
     });
   } catch (err) {
     fail(`Cannot reach the gateway at ${GATEWAY_URL}: ${err.cause?.code || err.message}. ` +
@@ -123,6 +140,13 @@ function fileNameFrom(disposition) {
   return plain ? plain[1].trim() : null;
 }
 
+// "@maria" is a username; anything else is a user id.
+async function userIdOf(target) {
+  if (!target.startsWith("@")) return target;
+  const { data } = await call("GET", `/v1/users/username/${encodeURIComponent(target.slice(1))}`);
+  return data.id;
+}
+
 const commands = {
   async health() {
     const { status, data } = await call("GET", "/healthz", { auth: false });
@@ -152,6 +176,23 @@ const commands = {
     if (props) body.props = props;
     if (!Object.keys(body).length) fail("edit needs --message and/or --props");
     const { data } = await call("PATCH", `/v1/posts/${encodeURIComponent(postId)}`, { body });
+    print(data);
+  },
+
+  async delete([postId]) {
+    if (!postId) fail("delete needs a post id");
+    await call("DELETE", `/v1/posts/${encodeURIComponent(postId)}`);
+    print({ deleted: postId });
+  },
+
+  async ephemeral(_args, values) {
+    if (!values.channel) fail("ephemeral needs --channel <channel_id>");
+    if (!values.user) fail("ephemeral needs --user <user_id> (the only person who will see it)");
+    const message = await messageArg(values);
+    if (message === undefined || message.trim() === "") fail("ephemeral needs a non-empty --message (or --message - for stdin)");
+    const body = { user_id: values.user, channel_id: values.channel, message };
+    if (values.root !== undefined) body.root_id = values.root;
+    const { data } = await call("POST", "/v1/posts/ephemeral", { body });
     print(data);
   },
 
@@ -188,6 +229,23 @@ const commands = {
     });
   },
 
+  async upload([path], values) {
+    if (!path) fail("upload needs a file path");
+    if (!values.channel) fail("upload needs --channel <channel_id> (the channel the file will be posted in)");
+    let info;
+    try {
+      info = await stat(path);
+    } catch {
+      fail(`Cannot read ${path}`);
+    }
+    if (!info.isFile()) fail(`${path} is not a file`);
+    const query = new URLSearchParams({ channel_id: values.channel, filename: values.name || basename(path) });
+    const { data } = await call("POST", `/v1/files?${query}`, {
+      upload: { stream: createReadStream(path), size: info.size },
+    });
+    print(data);
+  },
+
   async react([postId, name]) {
     if (!postId || !name) fail("react needs <post_id> <emoji>");
     const { data } = await call("POST", `/v1/posts/${encodeURIComponent(postId)}/reactions`, {
@@ -209,6 +267,21 @@ const commands = {
     await call("POST", "/v1/typing", { body });
     print({ typing: true, ...body });
   },
+
+  async dm([target]) {
+    if (!target) fail("dm needs a user id or @username");
+    const { data } = await call("POST", "/v1/channels/direct", { body: { user_id: await userIdOf(target) } });
+    print(data);
+  },
+
+  async user([target]) {
+    if (!target) fail("user needs a user id or @username");
+    const path = target.startsWith("@")
+      ? `/v1/users/username/${encodeURIComponent(target.slice(1))}`
+      : `/v1/users/${encodeURIComponent(target)}`;
+    const { data } = await call("GET", path);
+    print(data);
+  },
 };
 
 async function main() {
@@ -220,6 +293,8 @@ async function main() {
         channel: { type: "string" },
         root: { type: "string" },
         parent: { type: "string" },
+        user: { type: "string" },
+        name: { type: "string" },
         message: { type: "string" },
         props: { type: "string" },
         "file-ids": { type: "string" },

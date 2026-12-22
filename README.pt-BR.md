@@ -169,10 +169,16 @@ Defina `HTTP_PORT` e `API_TOKEN`. Toda chamada leva `Authorization: Bearer <API_
 | `POST /v1/posts` | `channel_id`, `message`, `root_id`?, `props`?, `file_ids`? | Publica. Devolve `201` com o post criado (inclui `id`). |
 | `GET /v1/posts/:id/thread` | — | Devolve a thread do post (raiz ou resposta): `thread_id`, `channel_id` e `thread`, no mesmo formato do payload. Se passar de `THREAD_MAX_POSTS`, vêm a raiz e as respostas mais recentes. |
 | `GET /v1/files/:id` | — | Baixa um anexo (`id` vindo de `post.files` ou de `files` em qualquer entrada de `thread`). Devolve os bytes do arquivo com `Content-Type` e `Content-Disposition` do Mattermost. |
+| `POST /v1/files?channel_id=…&filename=…` | bytes do arquivo (não multipart) | Envia um arquivo e devolve `201` com `id`, `name`, `extension`, `mime_type` e `size`. Use o `id` em `file_ids`. Limite: `API_MAX_UPLOAD_BYTES`. |
 | `PATCH /v1/posts/:id` | `message`? e/ou `props`? | Edita um post. Serve para respostas em streaming. |
+| `DELETE /v1/posts/:id` | — | Apaga um post (os da própria conta, por padrão). Devolve `204`. |
+| `POST /v1/posts/ephemeral` | `user_id`, `channel_id`, `message`, `root_id`?, `props`? | Publica uma mensagem que só `user_id` vê. Exige a permissão `create_post_ephemeral`, que nenhum papel tem por padrão (`mmctl permissions add system_user create_post_ephemeral`); sem ela, `403`. |
 | `POST /v1/posts/:id/reactions` | `emoji_name` | Reage ao post (ex.: tirar o 👀 e pôr ✅) |
 | `DELETE /v1/posts/:id/reactions/:emoji_name` | — | Remove a reação da conta |
 | `POST /v1/typing` | `channel_id`, `parent_id`? | Mostra "digitando..." por alguns segundos |
+| `POST /v1/channels/direct` | `user_id` | Abre (ou devolve, se já existir) o canal direto entre a conta e o usuário. Devolve `200` com o canal; publique nele com `POST /v1/posts`. |
+| `GET /v1/users/:id` | — | Dados públicos do usuário: `id`, `username`, `first_name`, `last_name`, `nickname`, `display_name`, `is_bot`, `deactivated`, `locale`. O e-mail nunca é repassado. |
+| `GET /v1/users/username/:username` | — | O mesmo, pelo nome de usuário (com ou sem `@`) |
 | `GET /healthz` | — | `200` com o WebSocket conectado, `503` sem. Não pede token. |
 
 Erros 4xx do Mattermost (ex.: conta fora do canal) voltam com o mesmo código. Os demais voltam como `502`.
@@ -229,6 +235,7 @@ Com a resposta assíncrona, deixe o webhook responder rápido (`202`) e use `TYP
 | `HTTP_PORT` | desligada | Liga a API HTTP nessa porta |
 | `HTTP_HOST` | `0.0.0.0` | Interface da API |
 | `API_TOKEN` | — | Obrigatória com `HTTP_PORT` |
+| `API_MAX_UPLOAD_BYTES` | `104857600` (100 MiB) | Tamanho máximo de arquivo em `POST /v1/files`, em bytes |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error` |
 
 Se alguma variável estiver inválida, o gateway não sobe e lista todos os problemas de uma vez.
@@ -291,10 +298,10 @@ src/
   errors.js       erro com status HTTP do Mattermost
   emoji.js        valida nomes de emoji das reações
   thread.js       formato de `thread`, no payload e na API
-  users.js        converte ALLOWED_USERS em ids ao iniciar
+  users.js        converte ALLOWED_USERS em ids ao iniciar; campos públicos de usuário na API
   gateway.js      filtra eventos, monta o payload, publica a resposta síncrona
   webhook.js      entrega: assinatura, timeout, novas tentativas
-  http.js         API opcional para respostas assíncronas
+  http.js         API opcional: respostas assíncronas, arquivos, canais diretos, usuários
   log.js          logger
 examples/
   echo-receiver.js   receptor de teste que confere a assinatura

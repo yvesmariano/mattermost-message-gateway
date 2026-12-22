@@ -1,12 +1,14 @@
 // Optional HTTP API so the destination service can reply later
-// (asynchronously), update a reply in progress, show "typing...", read a
-// thread or download an attachment.
+// (asynchronously), update or delete a reply, show "typing...", read a thread,
+// download or upload attachments, open direct channels and look up users,
+// all as the gateway's account and without holding the Mattermost token.
 import http from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { normalizeEmojiName } from "./emoji.js";
-import { keepRootAndLatest } from "./thread.js";
+import { formatFile, keepRootAndLatest } from "./thread.js";
+import { publicUser } from "./users.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -17,7 +19,10 @@ class HttpError extends Error {
   }
 }
 
-export function createApiServer({ client, apiToken, formatThread, threadMaxPosts, log }) {
+// Mattermost usernames: lowercase letters, digits, ".", "-" and "_".
+const USERNAME = /^[a-z0-9._-]+$/;
+
+export function createApiServer({ client, apiToken, formatThread, threadMaxPosts, maxUploadBytes, log }) {
   const expected = Buffer.from(`Bearer ${apiToken}`);
 
   function authorized(req) {
@@ -53,6 +58,24 @@ export function createApiServer({ client, apiToken, formatThread, threadMaxPosts
       },
     },
     {
+      method: "POST",
+      path: /^\/v1\/posts\/ephemeral$/,
+      handle: async (req) => {
+        const b = await readBody(req);
+        requireString(b, "user_id");
+        requireString(b, "channel_id");
+        requireString(b, "message");
+        const post = await client.createEphemeralPost({
+          userId: b.user_id,
+          channelId: b.channel_id,
+          message: b.message,
+          rootId: optionalString(b, "root_id"),
+          props: optionalObject(b, "props"),
+        });
+        return [201, post];
+      },
+    },
+    {
       method: "GET",
       path: /^\/v1\/posts\/([A-Za-z0-9]+)\/thread$/,
       handle: async (_req, [, postId]) => {
@@ -69,6 +92,11 @@ export function createApiServer({ client, apiToken, formatThread, threadMaxPosts
       handle: async (_req, [, fileId]) => [200, new FileBody(await client.getFile(fileId))],
     },
     {
+      method: "POST",
+      path: /^\/v1\/files$/,
+      handle: (req, _match, url) => uploadFile(req, url),
+    },
+    {
       method: "PATCH",
       path: /^\/v1\/posts\/([A-Za-z0-9]+)$/,
       handle: async (req, [, postId]) => {
@@ -82,6 +110,14 @@ export function createApiServer({ client, apiToken, formatThread, threadMaxPosts
           props: optionalObject(b, "props"),
         });
         return [200, post];
+      },
+    },
+    {
+      method: "DELETE",
+      path: /^\/v1\/posts\/([A-Za-z0-9]+)$/,
+      handle: async (_req, [, postId]) => {
+        await client.deletePost(postId);
+        return [204, null];
       },
     },
     {
@@ -119,7 +155,73 @@ export function createApiServer({ client, apiToken, formatThread, threadMaxPosts
         return [204, null];
       },
     },
+    {
+      method: "POST",
+      path: /^\/v1\/channels\/direct$/,
+      handle: async (req) => {
+        const b = await readBody(req);
+        requireString(b, "user_id");
+        return [200, await client.createDirectChannel(b.user_id)];
+      },
+    },
+    {
+      method: "GET",
+      path: /^\/v1\/users\/username\/([^/]+)$/,
+      handle: async (_req, [, rawName]) => {
+        let username = null;
+        try {
+          username = decodeURIComponent(rawName).replace(/^@/, "").toLowerCase();
+        } catch {
+          // malformed percent-encoding
+        }
+        if (!username || !USERNAME.test(username)) throw new HttpError(400, "Invalid username");
+        return [200, publicUser(await client.getUserByUsername(username))];
+      },
+    },
+    {
+      method: "GET",
+      path: /^\/v1\/users\/([A-Za-z0-9]+)$/,
+      handle: async (_req, [, userId]) => [200, publicUser(await client.getUser(userId))],
+    },
   ];
+
+  // The file is the raw request body, streamed to Mattermost without being
+  // buffered; channel_id and filename come in the query string.
+  async function uploadFile(req, url) {
+    const channelId = url.searchParams.get("channel_id");
+    const filename = url.searchParams.get("filename");
+    if (!channelId) throw new HttpError(400, "channel_id is required (query parameter)");
+    if (!filename) throw new HttpError(400, "filename is required (query parameter)");
+    if (/^multipart\//i.test(req.headers["content-type"] || "")) {
+      throw new HttpError(415, "Send the file's bytes as the body, not multipart/form-data");
+    }
+    const tooLarge = () => new HttpError(413, `File larger than ${maxUploadBytes} bytes (API_MAX_UPLOAD_BYTES)`);
+    const length = req.headers["content-length"] === undefined ? null : Number(req.headers["content-length"]);
+    if (length === 0) throw new HttpError(400, "The body is empty; send the file's bytes");
+    if (length > maxUploadBytes) throw tooLarge();
+
+    // Without a Content-Length (chunked upload) the limit is enforced while
+    // streaming: going over it aborts the request to Mattermost.
+    let overLimit = false;
+    async function* limited() {
+      let received = 0;
+      for await (const chunk of req) {
+        received += chunk.length;
+        if (received > maxUploadBytes) {
+          overLimit = true;
+          throw tooLarge();
+        }
+        yield chunk;
+      }
+    }
+    try {
+      const info = await client.uploadFile({ channelId, filename, body: limited(), contentLength: length });
+      return [201, formatFile(info)];
+    } catch (err) {
+      if (overLimit) throw tooLarge();
+      throw err;
+    }
+  }
 
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
@@ -129,7 +231,7 @@ export function createApiServer({ client, apiToken, formatThread, threadMaxPosts
       if (!pathRoutes.length) throw new HttpError(404, "Not found");
       if (!route) throw new HttpError(405, "Method not allowed");
       if (route.auth !== false && !authorized(req)) throw new HttpError(401, "Invalid token");
-      const [status, body] = await route.handle(req, url.pathname.match(route.path));
+      const [status, body] = await route.handle(req, url.pathname.match(route.path), url);
       if (body instanceof FileBody) {
         await sendFile(res, status, body.file, log);
         return;

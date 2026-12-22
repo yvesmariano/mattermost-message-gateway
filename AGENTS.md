@@ -29,7 +29,7 @@ Run `npm run test:all` before considering a change done. Node.js 20+, ES modules
 | `src/mattermost.js` | REST + WebSocket client (reconnects by itself) |
 | `src/gateway.js` | Filters, payload building, typing indicator, synchronous reply, ack reaction, thread following |
 | `src/webhook.js` | Delivery: HMAC signature, timeout, retries |
-| `src/http.js` | Optional HTTP API (`/v1/posts`, threads, reactions, typing, `/healthz`) |
+| `src/http.js` | Optional HTTP API (`/v1/posts`, threads, files, reactions, typing, direct channels, users, `/healthz`) |
 | `src/thread.js` | Format of `thread` entries, shared by the payload and the API |
 | `src/users.js`, `src/emoji.js`, `src/errors.js`, `src/log.js` | Small helpers |
 | `test/` | Unit tests with injected fakes |

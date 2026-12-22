@@ -172,6 +172,9 @@ export function loadConfig(env = process.env) {
     httpPort,
     httpHost: get("HTTP_HOST") || "0.0.0.0",
     apiToken: get("API_TOKEN") || null,
+    // Largest file POST /v1/files accepts. Mattermost's own limit
+    // (MaxFileSize, 100 MiB by default) still applies.
+    apiMaxUploadBytes: int("API_MAX_UPLOAD_BYTES", 100 * 1024 * 1024, { min: 1 }),
 
     logLevel: oneOf("LOG_LEVEL", LOG_LEVELS, "info"),
   };

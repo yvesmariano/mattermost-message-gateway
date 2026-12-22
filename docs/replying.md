@@ -29,7 +29,7 @@ Return `200` with a JSON body:
 | `text` | yes | Message to post. Markdown is rendered by Mattermost. Blank text posts nothing. |
 | `root_id` | no | Thread to reply in. Defaults to `reply.root_id` from the payload. Send `""` to post at the top level of the channel. |
 | `props` | no | Mattermost post properties (for example `attachments` for message attachments) |
-| `file_ids` | no | Ids of files already uploaded to Mattermost |
+| `file_ids` | no | Ids of files already uploaded to Mattermost, for example with [`POST /v1/files`](#post-v1files) |
 
 The reply always goes to the channel the message came from. To post somewhere else, use the API.
 
@@ -89,7 +89,24 @@ Every route except `/healthz` requires:
 Authorization: Bearer <API_TOKEN>
 ```
 
-Requests and responses are JSON, except file downloads. Request bodies are limited to 1 MiB.
+Requests and responses are JSON, except file downloads and uploads. JSON request bodies are limited to 1 MiB; uploads to `API_MAX_UPLOAD_BYTES` (100 MiB by default).
+
+| Route | Does |
+|---|---|
+| [`POST /v1/posts`](#post-v1posts) | Post a message or a thread reply |
+| [`PATCH /v1/posts/:id`](#patch-v1postsid) | Edit a post (streaming) |
+| [`DELETE /v1/posts/:id`](#delete-v1postsid) | Delete a post |
+| [`POST /v1/posts/ephemeral`](#post-v1postsephemeral) | Post a message only one user sees |
+| [`GET /v1/posts/:id/thread`](#get-v1postsidthread) | Read a thread |
+| [`GET /v1/files/:id`](#get-v1filesid) | Download an attachment |
+| [`POST /v1/files`](#post-v1files) | Upload a file to attach to a post |
+| [`POST /v1/posts/:id/reactions`](#post-v1postsidreactions) | Add a reaction |
+| [`DELETE /v1/posts/:id/reactions/:emoji_name`](#delete-v1postsidreactionsemoji_name) | Remove a reaction |
+| [`POST /v1/typing`](#post-v1typing) | Show "typing..." |
+| [`POST /v1/channels/direct`](#post-v1channelsdirect) | Open the direct channel with a user |
+| [`GET /v1/users/:id`](#get-v1usersid) | Look up a user by id |
+| [`GET /v1/users/username/:username`](#get-v1usersusernameusername) | Look up a user by username |
+| [`GET /healthz`](#get-healthz) | Health check, no token |
 
 ### `POST /v1/posts`
 
@@ -107,7 +124,7 @@ curl -X POST http://localhost:8080/v1/posts \
 | `message` | yes | Text (Markdown) |
 | `root_id` | no | Thread to post in |
 | `props` | no | Post properties (object) |
-| `file_ids` | no | Uploaded file ids (array of strings) |
+| `file_ids` | no | Uploaded file ids (array of strings), from [`POST /v1/files`](#post-v1files) |
 
 Returns `201` with the Mattermost post object. Keep its `id` to edit the post later.
 
@@ -148,6 +165,36 @@ Returns `200` with the file's bytes, streamed from Mattermost as they arrive, no
 
 The account can download any file it has permission to see, which means files in channels it is a member of, so anyone holding `API_TOKEN` can too. If the connection to Mattermost fails halfway through, the response is cut short; compare the bytes received with `size` if that matters to you.
 
+### `POST /v1/files`
+
+Uploads a file so a post can carry it. The body is the file's raw bytes (not `multipart/form-data`); the channel and the file name go in the query string.
+
+```bash
+curl -X POST "http://localhost:8080/v1/files?channel_id=c1...&filename=report.pdf" \
+  -H "Authorization: Bearer $API_TOKEN" --data-binary @report.pdf
+```
+
+| Query parameter | Required | Description |
+|---|---|---|
+| `channel_id` | yes | Channel the file will be posted in. The account needs permission to upload there (channel members have it). |
+| `filename` | yes | File name shown in Mattermost. Its extension decides how Mattermost previews the file. |
+
+Returns `201` with the file's metadata, in the same shape as `post.files` in the payload:
+
+```json
+{ "id": "f1...", "name": "report.pdf", "extension": "pdf", "mime_type": "application/pdf", "size": 48213 }
+```
+
+Then post it by passing the id in `file_ids` to `POST /v1/posts` (or in a synchronous reply), in the same channel:
+
+```bash
+curl -X POST http://localhost:8080/v1/posts \
+  -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
+  -d '{"channel_id": "c1...", "message": "Here is the report.", "file_ids": ["f1..."]}'
+```
+
+The body is streamed to Mattermost as it arrives, not buffered in the gateway. A file larger than `API_MAX_UPLOAD_BYTES` gets `413`: right away when the request has a `Content-Length` header, or as soon as the limit is crossed when it is sent chunked. Mattermost's own limit (**File Storage > Maximum File Size**, 100 MiB by default) also applies and is passed through as `413`. A file that is never attached to a post stays stored in Mattermost without being shown anywhere.
+
 ### `PATCH /v1/posts/:id`
 
 Changes the text or properties of a post the account can edit (normally its own).
@@ -164,6 +211,44 @@ curl -X PATCH http://localhost:8080/v1/posts/x9... \
 | `props` | one of the two | New properties (object) |
 
 Returns `200` with the updated post.
+
+### `DELETE /v1/posts/:id`
+
+Deletes a post, for example a "Working on it..." placeholder or an answer that should not have been sent.
+
+```bash
+curl -X DELETE http://localhost:8080/v1/posts/x9... -H "Authorization: Bearer $API_TOKEN"
+```
+
+Returns `204`. Deleting a thread root deletes its replies too. By default the account can delete its own posts; deleting other people's needs the `delete_others_posts` permission (channel and team admins have it). Without permission, Mattermost answers `403`, passed through.
+
+### `POST /v1/posts/ephemeral`
+
+Posts a message only one user sees, such as a hint, an error or a confirmation that would be noise for the rest of the channel. Mattermost shows it as "(Only visible to you)" and does not store it: it disappears when the user reloads, and it cannot be edited or deleted later.
+
+```bash
+curl -X POST http://localhost:8080/v1/posts/ephemeral \
+  -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
+  -d '{"user_id": "u1...", "channel_id": "c1...", "message": "Only you can see this."}'
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `user_id` | yes | The only person who sees the message, for example `sender.id` from the payload |
+| `channel_id` | yes | Channel to show it in |
+| `message` | yes | Text (Markdown) |
+| `root_id` | no | Thread to show it in |
+| `props` | no | Post properties (object) |
+
+Returns `201` with the post as Mattermost built it.
+
+**This needs an extra permission.** Mattermost requires the system-wide permission `create_post_ephemeral`, which no role grants by default (its documentation says system admins have it, but even they often get `403`). Until it is granted, the route answers `403`. A system admin can add it to a role the account holds, for example every user:
+
+```bash
+mmctl permissions add system_user create_post_ephemeral
+```
+
+That lets every user of the server create ephemeral posts through the Mattermost API, not only the gateway's account. On older servers, editing roles may require an Enterprise license. Mattermost does not check that the account or the user belong to the channel. See [Security](security.md#protecting-the-http-api).
 
 ### `POST /v1/posts/:id/reactions`
 
@@ -189,6 +274,61 @@ Shows "*account* is typing..." for a few seconds. Call it every 3 to 5 seconds t
 
 `parent_id` is the thread root. Leave it out to show the indicator in the channel. Returns `204`. If the WebSocket is disconnected at that moment, the call still returns `204` and nothing is shown.
 
+### `POST /v1/channels/direct`
+
+Opens the direct-message channel between the account and a user, creating it if it does not exist yet. Use it to message someone privately, for example to answer a question asked in a public channel in private.
+
+```bash
+curl -X POST http://localhost:8080/v1/channels/direct \
+  -H "Authorization: Bearer $API_TOKEN" -H "Content-Type: application/json" \
+  -d '{"user_id": "u1..."}'
+```
+
+Send only the other person's `user_id`; the gateway adds its own account. Returns `200` with the Mattermost channel object, whether it was just created or already existed. Post in it with `POST /v1/posts` and its `id` as `channel_id`. To start from a username, look the user up first with [`GET /v1/users/username/:username`](#get-v1usersusernameusername).
+
+The account can open a direct channel with anyone Mattermost lets it message: by default every user on the server, or only people who share a team with it when **Enable users to open Direct Message channels with** is set to "Any member of the team".
+
+### `GET /v1/users/:id`
+
+Looks up a user by id, for example `sender.id` or a `user_id` from a `thread` entry.
+
+```bash
+curl http://localhost:8080/v1/users/u1... -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+  "id": "u1...",
+  "username": "maria",
+  "first_name": "Maria",
+  "last_name": "Silva",
+  "nickname": "",
+  "display_name": "Maria Silva",
+  "is_bot": false,
+  "deactivated": false,
+  "locale": "pt-BR"
+}
+```
+
+| Field | Description |
+|---|---|
+| `display_name` | First and last name, or the nickname when there is no name, or the username. Mattermost clients may show names differently, depending on each user's display settings. |
+| `is_bot` | `true` for bot accounts |
+| `deactivated` | `true` when the account has been deactivated |
+| `locale` | The user's language setting, for example `en` or `pt-BR` |
+
+Only these fields are returned. The rest of the Mattermost user object, such as the email address and authentication details, is never passed on. An unknown id returns `404`.
+
+### `GET /v1/users/username/:username`
+
+Same as above, by username. A leading `@` is accepted (URL-encode it as `%40`, or leave it out), and the name is matched case-insensitively.
+
+```bash
+curl http://localhost:8080/v1/users/username/maria -H "Authorization: Bearer $API_TOKEN"
+```
+
+Returns `200` with the same fields, `404` if no user has that name, and `400` if it is not a valid username.
+
 ### `GET /healthz`
 
 No authentication. Returns `200 {"status":"ok","websocket":true}` while the WebSocket is connected, `503 {"status":"disconnected","websocket":false}` otherwise.
@@ -199,12 +339,13 @@ Errors return JSON: `{"error": "message"}`.
 
 | Status | Cause |
 |---|---|
-| `400` | Missing or invalid field, or the body is not a JSON object |
+| `400` | Missing or invalid field or query parameter, the body is not a JSON object, or an upload is empty |
 | `401` | Missing or wrong `API_TOKEN` |
 | `403`, `404`, other `4xx` | Returned by Mattermost and passed through (for example, the account is not a member of the channel, or the post does not exist) |
 | `404` | Unknown route |
 | `405` | Known route, wrong method |
-| `413` | Body larger than 1 MiB |
+| `413` | JSON body larger than 1 MiB, or upload larger than `API_MAX_UPLOAD_BYTES` (or than Mattermost's own limit) |
+| `415` | Upload sent as `multipart/form-data`; send the raw bytes |
 | `502` | Mattermost failed or could not be reached |
 
 ## Streaming pattern

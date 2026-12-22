@@ -51,8 +51,47 @@ const client = {
       post("reply3", "root1", "u1", 4),
     ];
   },
-  async getUser() {
-    return { username: "maria" };
+  async getUser(userId) {
+    if (userId === "missing") throw new MattermostError("no such user", 404);
+    return {
+      id: userId,
+      username: "maria",
+      email: "maria@example.com",
+      auth_service: "",
+      first_name: "Maria",
+      last_name: "Silva",
+      nickname: "",
+      is_bot: false,
+      delete_at: 0,
+      locale: "pt-BR",
+      roles: "system_user",
+    };
+  },
+  async getUserByUsername(username) {
+    this.calls.push(["username", username]);
+    if (username !== "assistant") throw new MattermostError("no such user", 404);
+    return { id: "bot", username: "assistant", email: "", nickname: "Helper", is_bot: true, delete_at: 0 };
+  },
+  async deletePost(postId) {
+    this.calls.push(["delete", postId]);
+    if (postId === "notmine") throw new MattermostError("no permission", 403);
+  },
+  async createEphemeralPost(p) {
+    this.calls.push(["ephemeral", p]);
+    if (p.channelId === "forbidden") throw new MattermostError("missing create_post_ephemeral", 403);
+    return { id: "eph1", channel_id: p.channelId, message: p.message };
+  },
+  async createDirectChannel(userId) {
+    this.calls.push(["direct", userId]);
+    return { id: "dm1", type: "D", name: `bot__${userId}` };
+  },
+  async uploadFile({ channelId, filename, body, contentLength }) {
+    const chunks = [];
+    for await (const c of body) chunks.push(c);
+    const data = Buffer.concat(chunks);
+    this.calls.push(["upload", { channelId, filename, contentLength, data }]);
+    if (channelId === "forbidden") throw new MattermostError("no upload_file permission", 403);
+    return { id: "up1", user_id: "bot", post_id: "", name: filename, extension: "txt", mime_type: "text/plain", size: data.length, create_at: 1 };
   },
   async getFile(fileId) {
     this.calls.push(["file", fileId]);
@@ -73,7 +112,7 @@ let server;
 let base;
 
 before(async () => {
-  server = createApiServer({ client, apiToken: "secret", formatThread, threadMaxPosts: 3, log });
+  server = createApiServer({ client, apiToken: "secret", formatThread, threadMaxPosts: 3, maxUploadBytes: 16, log });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -219,4 +258,127 @@ test("GET /v1/files/:id needs the token and passes 404 through", async () => {
   assert.equal(res.status, 404);
   assert.deepEqual(await res.json(), { error: "no such file" });
   assert.equal((await req("/v1/files/file1", { method: "POST", headers: auth })).status, 405);
+});
+
+test("DELETE /v1/posts/:id deletes the post and passes 403 through", async () => {
+  client.calls = [];
+  const res = await req("/v1/posts/abc123", { method: "DELETE", headers: auth });
+  assert.equal(res.status, 204);
+  assert.deepEqual(client.calls, [["delete", "abc123"]]);
+
+  assert.equal((await req("/v1/posts/notmine", { method: "DELETE", headers: auth })).status, 403);
+  assert.equal((await req("/v1/posts/abc123", { method: "DELETE" })).status, 401);
+});
+
+test("POST /v1/posts/ephemeral posts to one user", async () => {
+  client.calls = [];
+  const res = await req("/v1/posts/ephemeral", json("POST", { user_id: "u1", channel_id: "c1", message: "only you", root_id: "r1" }));
+  assert.equal(res.status, 201);
+  assert.equal((await res.json()).id, "eph1");
+  assert.deepEqual(client.calls, [
+    ["ephemeral", { userId: "u1", channelId: "c1", message: "only you", rootId: "r1", props: undefined }],
+  ]);
+
+  assert.equal((await req("/v1/posts/ephemeral", json("POST", { channel_id: "c1", message: "x" }))).status, 400);
+  assert.equal((await req("/v1/posts/ephemeral", json("POST", { user_id: "u1", channel_id: "c1" }))).status, 400);
+  assert.equal(
+    (await req("/v1/posts/ephemeral", json("POST", { user_id: "u1", channel_id: "forbidden", message: "x" }))).status,
+    403,
+  );
+  assert.equal((await req("/v1/posts/ephemeral", { headers: auth })).status, 405);
+});
+
+test("POST /v1/channels/direct opens the direct channel with a user", async () => {
+  client.calls = [];
+  const res = await req("/v1/channels/direct", json("POST", { user_id: "u1" }));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { id: "dm1", type: "D", name: "bot__u1" });
+  assert.deepEqual(client.calls, [["direct", "u1"]]);
+
+  assert.equal((await req("/v1/channels/direct", json("POST", {}))).status, 400);
+  assert.equal((await req("/v1/channels/direct", json("POST", { user_id: "u1" }, {}))).status, 401);
+});
+
+test("GET /v1/users/:id returns only public fields", async () => {
+  const res = await req("/v1/users/u1", { headers: auth });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {
+    id: "u1",
+    username: "maria",
+    first_name: "Maria",
+    last_name: "Silva",
+    nickname: "",
+    display_name: "Maria Silva",
+    is_bot: false,
+    deactivated: false,
+    locale: "pt-BR",
+  });
+  assert.equal((await req("/v1/users/missing", { headers: auth })).status, 404);
+  assert.equal((await req("/v1/users/u1")).status, 401);
+});
+
+test("GET /v1/users/username/:username normalizes the name", async () => {
+  client.calls = [];
+  const res = await req("/v1/users/username/%40Assistant", { headers: auth });
+  assert.equal(res.status, 200);
+  const user = await res.json();
+  assert.equal(user.display_name, "Helper");
+  assert.equal(user.is_bot, true);
+  assert.equal("email" in user, false);
+  assert.deepEqual(client.calls, [["username", "assistant"]]);
+
+  assert.equal((await req("/v1/users/username/nobody", { headers: auth })).status, 404);
+  assert.equal((await req("/v1/users/username/no%20spaces", { headers: auth })).status, 400);
+  assert.equal((await req("/v1/users/username/%E0%A4%A", { headers: auth })).status, 400);
+});
+
+const upload = (query, body, headers = {}) =>
+  req(`/v1/files${query}`, { method: "POST", headers: { Authorization: "Bearer secret", ...headers }, body, duplex: "half" });
+
+test("POST /v1/files streams the body to Mattermost and returns the file info", async () => {
+  client.calls = [];
+  const res = await upload("?channel_id=c1&filename=notes.txt", "hello world");
+  assert.equal(res.status, 201);
+  assert.deepEqual(await res.json(), { id: "up1", name: "notes.txt", extension: "txt", mime_type: "text/plain", size: 11 });
+  assert.deepEqual(client.calls, [
+    ["upload", { channelId: "c1", filename: "notes.txt", contentLength: 11, data: Buffer.from("hello world") }],
+  ]);
+});
+
+test("POST /v1/files accepts a chunked body", async () => {
+  client.calls = [];
+  async function* chunks() {
+    yield Buffer.from("abc");
+    yield Buffer.from("def");
+  }
+  const res = await upload("?channel_id=c1&filename=a.txt", chunks());
+  assert.equal(res.status, 201);
+  const [[, call]] = client.calls;
+  assert.equal(call.contentLength, null);
+  assert.deepEqual(call.data, Buffer.from("abcdef"));
+});
+
+test("POST /v1/files validates the request", async () => {
+  assert.equal((await upload("?filename=a.txt", "x")).status, 400);
+  assert.equal((await upload("?channel_id=c1", "x")).status, 400);
+  assert.equal((await upload("?channel_id=c1&filename=a.txt", "")).status, 400);
+  const multipart = await upload("?channel_id=c1&filename=a.txt", "x", { "Content-Type": "multipart/form-data; boundary=b" });
+  assert.equal(multipart.status, 415);
+  assert.equal((await req("/v1/files?channel_id=c1&filename=a.txt", { method: "POST", body: "x" })).status, 401);
+  assert.equal((await upload("?channel_id=forbidden&filename=a.txt", "x")).status, 403);
+});
+
+test("POST /v1/files enforces the size limit with and without Content-Length", async () => {
+  client.calls = [];
+  const declared = await upload("?channel_id=c1&filename=big.bin", "x".repeat(17));
+  assert.equal(declared.status, 413);
+  assert.match((await declared.json()).error, /larger than 16 bytes/);
+
+  async function* chunks() {
+    yield Buffer.from("x".repeat(10));
+    yield Buffer.from("x".repeat(10));
+  }
+  const streamed = await upload("?channel_id=c1&filename=big.bin", chunks());
+  assert.equal(streamed.status, 413);
+  assert.deepEqual(client.calls, []);
 });

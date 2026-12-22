@@ -76,6 +76,8 @@ The defaults already make a mention-and-DM assistant with synchronous replies. C
 | Standard Webhooks receiver that answers an empty `200` | `WEBHOOK_SECRET`, `ACK_REACTION=eyes`, `ACK_MODE=no_reply`, plus the API settings for replies |
 | Reactions and edits as events too | `FORWARD_EVENTS=posted,post_edited,post_deleted,reaction_added,reaction_removed` |
 | Conversation history on top-level posts too | `INCLUDE_THREAD=true` |
+| Receiver uploads files through the API | API settings; `API_MAX_UPLOAD_BYTES` caps each file (default `104857600`, 100 MiB) |
+| Receiver sends ephemeral messages (`POST /v1/posts/ephemeral`) | API settings, plus a Mattermost admin grants `create_post_ephemeral` (no role has it by default): `mmctl permissions add system_user create_post_ephemeral` |
 
 Keep `IGNORE_BOTS=true` and `IGNORE_SELF=true` unless the receiver has its own stop condition; otherwise two bots can answer each other forever. Every other variable, with defaults and accepted values, is in `docs/configuration.md`.
 
@@ -87,7 +89,7 @@ Rules that apply on every platform; explain them to the user because breaking th
 
 - **Exactly one instance per token.** Every instance with the same token gets every event, so two instances answer every message twice. No horizontal scaling, no autoscaling, replica count 1. Scale the receiver instead.
 - **Restart on failure** (`--restart unless-stopped`, `Restart=always`, the platform's policy). The gateway exits on bad configuration or when the first login fails; once running it reconnects by itself.
-- **The HTTP API can post as the bot.** Keep it off unless replies go through it; otherwise bind it to `127.0.0.1` or a private network, and put TLS in front if it must cross the internet.
+- **The HTTP API acts as the bot:** it can post, delete, upload, open DMs with anyone and look up users. Keep it off unless replies go through it; otherwise bind it to `127.0.0.1` or a private network, and put TLS in front if it must cross the internet.
 - **Docker networking:** inside a container `localhost` is the container. A receiver on the host is `host.docker.internal` (Docker Desktop) or the bridge IP; in Compose, use the service name.
 - **Serverless platforms cannot host the gateway** (they cannot hold the WebSocket), but they are fine for the receiver.
 
@@ -129,6 +131,7 @@ Start from the gateway's log; it tells you which half is broken. Each forwarded 
 - *Answers everything in a thread:* that is `FOLLOW_THREADS`; set it to `false` or have the receiver answer `204` to replies it should skip.
 - *Reconnect loop (`WebSocket closed (1006)`):* a reverse proxy not passing `Upgrade`/`Connection` on `/api/v4/websocket`, a load balancer idle timeout under 60 s, or a token revoked while running (restart to see the error).
 - *No 👀:* `ACK_REACTION` unset, the receiver answered `200` while `ACK_MODE=accepted`, the delivery failed, or the bot cannot react there. If it never goes away, removing it is the receiver's job.
+- *`403` from `POST /v1/posts/ephemeral`:* the bot lacks `create_post_ephemeral`; see the use-case table above.
 - *Won't start:* `Invalid configuration` lists every problem; `GET /users/me -> 401` is a bad token; `ALLOWED_USERS: user not found` is a typo or a user the bot cannot see.
 
 For anything not listed, read `docs/troubleshooting.md`.

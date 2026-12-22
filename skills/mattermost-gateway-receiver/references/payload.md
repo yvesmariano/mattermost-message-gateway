@@ -182,7 +182,7 @@ If the receiver cannot compute HMACs (some no-code tools), the gateway can send 
 | Return | Gateway does |
 |---|---|
 | `200` + `{"text": "..."}` | Posts the text (Markdown) in `reply`'s thread |
-| `200` + `{"text", "root_id", "props", "file_ids"}` | Same; `root_id: ""` posts at channel top level; `props` e.g. message attachments; `file_ids` already uploaded |
+| `200` + `{"text", "root_id", "props", "file_ids"}` | Same; `root_id: ""` posts at channel top level; `props` e.g. message attachments; `file_ids` already uploaded (gateway API `POST /v1/files`) |
 | `200` with other JSON, non-JSON or empty body | Posts nothing |
 | `202` | Posts nothing; you will reply through the API. With `ACK_REACTION` the message gets that emoji. |
 | `204` | Posts nothing (ignore this event) |
@@ -193,7 +193,7 @@ A synchronous reply always goes to the channel the message came from. While wait
 
 `ACK_MODE` on the gateway decides which answers get `ACK_REACTION`: `accepted` (default, only `202`), `no_reply` (any `2xx` without a posted reply), `delivered` (every success). The receiver removes it: `DELETE /v1/posts/{post.id}/reactions/{emoji}`.
 
-Asynchronous replies use the gateway API (`POST /v1/posts` with `{...reply, message}`, `PATCH /v1/posts/:id`, `POST /v1/typing`, reactions, thread and file reads), authenticated with `Authorization: Bearer <API_TOKEN>`. The `mattermost-gateway-api` skill documents every route.
+Asynchronous replies use the gateway API (`POST /v1/posts` with `{...reply, message}`, `PATCH /v1/posts/:id`, `DELETE /v1/posts/:id`, `POST /v1/posts/ephemeral`, `POST /v1/typing`, reactions, thread reads, file downloads and uploads, direct channels and user lookups), authenticated with `Authorization: Bearer <API_TOKEN>`. The `mattermost-gateway-api` skill documents every route.
 
 ## Retries and idempotency
 

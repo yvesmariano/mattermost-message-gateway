@@ -10,7 +10,8 @@ export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TOKEN = "e2e-mattermost-token";
 
 export const USERS = {
-  maria: { id: "mariaid000000000000000000a", username: "maria" },
+  // Like the real API, the user object carries more than the gateway passes on.
+  maria: { id: "mariaid000000000000000000a", username: "maria", first_name: "Maria", email: "maria@example.com" },
   joao: { id: "joaoid0000000000000000000b", username: "joao" },
 };
 
@@ -79,7 +80,17 @@ export async function startGateway(mm, env) {
 // test push WebSocket events as if users were writing messages.
 export async function startFakeMattermost({ users = Object.values(USERS) } = {}) {
   const me = { id: "botid00000000000000000000c", username: "assistant" };
-  const state = { posts: [], patches: [], reactionsAdded: [], reactionsRemoved: [], typing: [], files: new Map() };
+  const state = {
+    posts: [],
+    patches: [],
+    deleted: [],
+    ephemeral: [],
+    reactionsAdded: [],
+    reactionsRemoved: [],
+    typing: [],
+    files: new Map(),
+    uploads: [],
+  };
   const threads = new Map(); // root id -> posts
   const sockets = new Set();
   let nextId = 1;
@@ -107,15 +118,23 @@ export async function startFakeMattermost({ users = Object.values(USERS) } = {})
 
   const server = http.createServer(async (req, res) => {
     const chunks = [];
-    for await (const c of req) chunks.push(c);
-    const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : null;
+    try {
+      for await (const c of req) chunks.push(c);
+    } catch {
+      return; // the gateway aborted the request (e.g. an upload over its limit)
+    }
+    const raw = Buffer.concat(chunks);
+    // File uploads carry raw bytes; everything else is JSON.
+    const isJson = (req.headers["content-type"] || "").startsWith("application/json");
+    const body = isJson && raw.length ? JSON.parse(raw) : null;
     const send = (status, data) => {
       res.writeHead(status, { "Content-Type": "application/json" });
       res.end(JSON.stringify(data ?? {}));
     };
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return send(401, { message: "Invalid token" });
 
-    const { method, url } = req;
+    const { method } = req;
+    const [url, query = ""] = req.url.split("?");
     let m;
     if (method === "GET" && url === "/api/v4/users/me") return send(200, me);
     if (method === "GET" && url === "/api/v4/users/me/teams") {
@@ -123,6 +142,10 @@ export async function startFakeMattermost({ users = Object.values(USERS) } = {})
     }
     if (method === "POST" && url === "/api/v4/users/usernames") {
       return send(200, users.filter((u) => body.includes(u.username)));
+    }
+    if (method === "GET" && (m = url.match(/^\/api\/v4\/users\/username\/([^/]+)$/))) {
+      const user = [me, ...users].find((u) => u.username === decodeURIComponent(m[1]));
+      return user ? send(200, user) : send(404, { message: "not found" });
     }
     if (method === "GET" && (m = url.match(/^\/api\/v4\/users\/([^/]+)$/))) {
       const user = [me, ...users].find((u) => u.id === m[1]);
@@ -135,6 +158,43 @@ export async function startFakeMattermost({ users = Object.values(USERS) } = {})
       // Like the real server, the account's own post comes back on the WebSocket.
       broadcast({ ...post, props: { ...post.props, from_bot: "true" } }, { senderName: `@${me.username}` });
       return send(201, post);
+    }
+    if (method === "POST" && url === "/api/v4/posts/ephemeral") {
+      const post = { id: `ephemeral${nextId++}`, user_id: me.id, type: "", create_at: Date.now(), ...body.post };
+      state.ephemeral.push({ user_id: body.user_id, post, at: Date.now() });
+      return send(201, post);
+    }
+    if (method === "DELETE" && (m = url.match(/^\/api\/v4\/posts\/([^/]+)$/))) {
+      const post = state.posts.find((p) => p.id === m[1]);
+      if (!post) return send(404, { message: "not found" });
+      state.deleted.push({ id: m[1], at: Date.now() });
+      return send(200, { status: "OK" });
+    }
+    if (method === "POST" && url === "/api/v4/files") {
+      const params = new URLSearchParams(query);
+      const name = params.get("filename");
+      const file = {
+        id: `upload${String(nextId++).padStart(20, "0")}`,
+        user_id: me.id,
+        post_id: "",
+        name,
+        extension: name.split(".").pop(),
+        mime_type: "application/octet-stream",
+        size: raw.length,
+      };
+      state.uploads.push({
+        ...file,
+        channel_id: params.get("channel_id"),
+        content_type: req.headers["content-type"],
+        content_length: req.headers["content-length"],
+        data: raw,
+      });
+      state.files.set(file.id, { name, mimeType: file.mime_type, data: raw });
+      return send(201, { file_infos: [file], client_ids: [] });
+    }
+    if (method === "POST" && url === "/api/v4/channels/direct") {
+      const ids = [...body].sort();
+      return send(201, { id: `dm${ids.join("").slice(0, 24)}`, type: "D", name: ids.join("__"), team_id: "" });
     }
     if (method === "PUT" && (m = url.match(/^\/api\/v4\/posts\/([^/]+)\/patch$/))) {
       state.patches.push({ id: m[1], ...body, at: Date.now() });

@@ -34,13 +34,18 @@ export function createThreadFormatter({ client, me }) {
 
 // Attachment metadata of a post, as in `post.files` and `thread[].files`.
 export function formatFiles(post) {
-  return (post.metadata?.files || []).map((f) => ({
+  return (post.metadata?.files || []).map(formatFile);
+}
+
+// One Mattermost file info, in the shape of `post.files` entries.
+export function formatFile(f) {
+  return {
     id: f.id,
     name: f.name,
     extension: f.extension,
     mime_type: f.mime_type,
     size: f.size,
-  }));
+  };
 }
 
 // At most `max` posts of a chronological thread: the root and the most recent
