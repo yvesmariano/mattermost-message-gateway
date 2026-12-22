@@ -1,5 +1,7 @@
 # Agent skills
 
+[![skills.sh](https://skills.sh/b/yvesmariano/mattermost-message-gateway)](https://skills.sh/yvesmariano/mattermost-message-gateway)
+
 Three [Agent Skills](https://agentskills.io) that teach an AI coding agent (Claude Code, or any agent that reads `SKILL.md` folders) to work with this gateway. They sit outside `src/` on purpose: the gateway stays AI-agnostic, and the skills only describe how to set it up, how to call it and how to build what goes behind it.
 
 | Skill | Teaches the agent to | Bundled files |
@@ -12,7 +14,16 @@ The scripts need Node.js 20+ and no packages. `check-setup.mjs` runs against a g
 
 ## Installing
 
-Copy or symlink a skill folder to where your agent looks for skills. For Claude Code:
+With the [`skills`](https://skills.sh/yvesmariano/mattermost-message-gateway) CLI, which works with Claude Code, Codex, Cursor and other agents:
+
+```bash
+npx skills add yvesmariano/mattermost-message-gateway                                   # pick skills and agents
+npx skills add yvesmariano/mattermost-message-gateway --skill mattermost-gateway-api   # just one
+npx skills add yvesmariano/mattermost-message-gateway -g                               # for your user, every project
+npx skills add yvesmariano/mattermost-message-gateway --list                           # see what is available
+```
+
+Or copy or symlink a skill folder to where your agent looks for skills. For Claude Code:
 
 ```bash
 # for one project
