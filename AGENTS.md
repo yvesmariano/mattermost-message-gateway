@@ -6,7 +6,7 @@ Guidance for AI coding agents working in this repository. Human contributors wil
 
 A gateway between Mattermost and an HTTP webhook. It listens to the Mattermost event WebSocket, filters messages, POSTs them as signed JSON to `WEBHOOK_URL`, and posts replies back (from the webhook response, or later through its own HTTP API).
 
-**It must stay AI-agnostic and bot-agnostic.** Do not add model SDKs, prompts, bot personalities or business logic to `src/`. Anything that decides *what* to answer belongs in the receiver behind the webhook. Example receivers live in `examples/` and are the only place where "reply logic" appears.
+**It must stay AI-agnostic and bot-agnostic.** Do not add model SDKs, prompts, bot personalities or business logic to `src/`. Anything that decides *what* to answer belongs in the receiver behind the webhook. Example receivers live in `examples/` (and the receiver template in `skills/`) and are the only places where "reply logic" appears.
 
 ## Commands
 
@@ -35,6 +35,7 @@ Run `npm run test:all` before considering a change done. Node.js 20+, ES modules
 | `test/` | Unit tests with injected fakes |
 | `e2e/` | End-to-end tests; `e2e/helpers.js` has a fake Mattermost server |
 | `examples/` | Echo (synchronous) and streaming (asynchronous) receivers |
+| `skills/` | Agent skills (setup, HTTP API, receiver) with their scripts; see `skills/README.md` |
 | `docs/` | User documentation; start at `docs/README.md` |
 
 ## Rules
@@ -66,6 +67,8 @@ A change is not finished until everything it touches is updated.
 **Behavior visible to users:** update the relevant page in `docs/` (usually `configuration.md`, `architecture.md` for the filtering pipeline, `troubleshooting.md`) and both READMEs.
 
 **Example receivers:** they are documented in `docs/integrations.md` and exercised by `e2e/`. Keep their log lines (`Echo receiver at`, `Streaming receiver at`) stable; the e2e helpers wait for them.
+
+**Agent skills (`skills/`):** they restate parts of `docs/` so they work when copied out of the repository. A new or changed environment variable, payload field or API route also goes into the matching skill: `mattermost-gateway-setup/SKILL.md` (settings, troubleshooting), `mattermost-gateway-receiver/references/payload.md` and `SKILL.md` (payload, responses), `mattermost-gateway-api/SKILL.md`, `references/api.md` and `scripts/gateway-api.mjs` (routes). `e2e/skills.test.js` runs their scripts and the receiver template (log line `Receiver (sync) at` / `Receiver (async) at`); keep it passing.
 
 ## Safety
 

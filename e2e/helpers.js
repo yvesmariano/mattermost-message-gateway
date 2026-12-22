@@ -118,6 +118,9 @@ export async function startFakeMattermost({ users = Object.values(USERS) } = {})
     const { method, url } = req;
     let m;
     if (method === "GET" && url === "/api/v4/users/me") return send(200, me);
+    if (method === "GET" && url === "/api/v4/users/me/teams") {
+      return send(200, [{ id: "team00000000000000000000001", name: "engineering" }]);
+    }
     if (method === "POST" && url === "/api/v4/users/usernames") {
       return send(200, users.filter((u) => body.includes(u.username)));
     }

@@ -16,6 +16,7 @@ Mattermost Message Gateway listens to a Mattermost server over WebSocket and del
 | [Security](security.md) | Handle tokens, verify signatures and protect the API |
 | [Troubleshooting](troubleshooting.md) | Find out why a message got no reply, or why a reply was posted twice |
 | [Development](development.md) | Change the code: module map, tests, conventions |
+| [Agent skills](../skills/README.md) | Let an AI coding agent set up the gateway, use its API or write a receiver |
 
 ## At a glance
 

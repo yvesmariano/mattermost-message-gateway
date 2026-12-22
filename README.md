@@ -102,6 +102,10 @@ There are 32 variables in total. All of them, with recipes for common setups, ar
 | [Troubleshooting](docs/troubleshooting.md) | No reply, double replies, reconnect loops |
 | [Development](docs/development.md) | Code layout, tests, conventions |
 
+## Agent skills
+
+[`skills/`](skills/README.md) holds three skills for AI coding agents such as Claude Code: one to set up and troubleshoot the gateway, one to post and read messages through its HTTP API, and one to write the receiver behind the webhook. Copy or symlink them into `.claude/skills/` to use them.
+
 ## License
 
 [MIT](LICENSE)

@@ -28,6 +28,7 @@ src/
 examples/
   echo-receiver.js        synchronous receiver
   streaming-receiver.js   asynchronous, streamed receiver
+skills/                   agent skills (setup, HTTP API, receiver) and their scripts
 e2e/
   helpers.js                 fake Mattermost (REST + WebSocket), process helpers
   echo.test.js               synchronous replies with the echo receiver
@@ -35,6 +36,7 @@ e2e/
   threads-and-users.test.js  FOLLOW_THREADS and ALLOWED_USERS
   include-thread.test.js     INCLUDE_THREAD=replies with an in-process receiver
   ack-mode.test.js           ACK_MODE=no_reply with a receiver that answers an empty 200
+  skills.test.js             the scripts and receiver template bundled in skills/
 test/
   config.test.js    configuration parsing and validation
   gateway.test.js   filtering, payload shape, replies
@@ -113,5 +115,5 @@ Add an entry to the `routes` array in `src/http.js` with `method`, a `path` regu
 ## Commit and pull request checklist
 
 - `npm test` and `npm run test:e2e` pass.
-- User-facing changes are reflected in `docs/`, the README and `.env.example`.
+- User-facing changes are reflected in `docs/`, the README, `.env.example` and, when they touch configuration, the payload or the API, `skills/`.
 - No secrets in code, tests, examples or logs.

@@ -296,8 +296,21 @@ src/
   log.js          logger
 examples/
   echo-receiver.js   receptor de teste que confere a assinatura
+skills/              skills para agentes de IA (instalação, API HTTP, receptor)
 test/                testes sem acesso à internet
 ```
+
+## Skills para agentes de IA
+
+A pasta [`skills/`](skills/README.md) traz três skills para agentes como o Claude Code:
+
+| Skill | Para quê |
+|---|---|
+| `mattermost-gateway-setup` | Instalar, configurar, publicar e diagnosticar o gateway. Inclui scripts que conferem a configuração sem mostrar segredos e geram segredos direto no `.env`. |
+| `mattermost-gateway-api` | Publicar, responder, editar, ler threads, baixar anexos e reagir pela API HTTP, com um cliente de linha de comando. |
+| `mattermost-gateway-receiver` | Escrever o serviço atrás do `WEBHOOK_URL`: assinatura, payload, resposta síncrona ou assíncrona, deduplicação. Inclui um modelo de receptor sem dependências. |
+
+Para usar, copie ou crie um link da pasta da skill em `.claude/skills/` (no projeto) ou `~/.claude/skills/` (para o seu usuário).
 
 ## Licença
 
